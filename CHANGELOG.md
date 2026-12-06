@@ -122,6 +122,10 @@ Todos los cambios importantes de andamio. El proyecto usa
   En TypeScript, los campos `decimal` son `number | string`.
 
 ### Corregido
+- Django (API): `/api/registro/` no tenía límite: un programa podía crear miles de cuentas.
+  Ahora acepta 10 por hora desde la misma IP (después, 429 con un mensaje en español). La IP
+  es la de la conexión; `X-Forwarded-For` solo cuenta si `NUM_PROXIES` (nuevo en el `.env`)
+  dice cuántos proxies hay delante, así no se puede saltear inventando la IP.
 - Login de FastAPI, Express y Next.js full stack: `/api/token/` respondía más rápido si el
   usuario no existía (no calculaba el hash) o estaba desactivado, y midiendo el tiempo se
   podía averiguar qué usuarios existen. Ahora `puedeIngresar` / `puede_ingresar` siempre

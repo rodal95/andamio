@@ -138,6 +138,10 @@ REST_FRAMEWORK = {
     # Los decimales (precios, montos) viajan como texto ("10.50"), que es lo que hace DRF:
     # así no se pierden centavos (un número como 10.5 se puede redondear mal en JavaScript).
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Cuántos proxies hay delante de la API (Railway, nginx, o el Next.js con login, que
+    # reenvía los pedidos): sirve para saber la IP real de quien pide (límite del registro).
+    # 0 = la API recibe los pedidos directo. No lo subas si no hay proxy: se podría falsear la IP.
+    "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0")),
 }
 
 # Documentación interactiva de la API: http://127.0.0.1:8000/api/docs/

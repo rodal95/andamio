@@ -92,6 +92,9 @@ def test_estructura_del_proyecto(proyecto):
     assert "page_size = 20" in paginacion and "max_page_size = 100" in paginacion and 'page_size_query_param = "page_size"' in paginacion
     # Los decimales viajan como texto (lo que hace DRF): sin COERCE_DECIMAL_TO_STRING.
     assert "COERCE_DECIMAL_TO_STRING" not in settings
+    # La IP real para el límite del registro: sin proxies, REMOTE_ADDR.
+    assert '"NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0"))' in settings
+    assert "NUM_PROXIES=0" in ejemplo
     # Los recursos sin --protegido son públicos, y lo dicen en su vista.
     assert main(["nuevo", "recurso", "cliente", "nombre"]) == 0
     vista = leer(proyecto / "clientes/views.py")
@@ -328,8 +331,8 @@ def test_login_y_protegido_funcionan(proyecto):
         resultado = manage(proyecto, *argumentos)
         assert resultado.returncode == 0, f"manage.py {' '.join(argumentos)}\n{resultado.stdout}\n{resultado.stderr}"
         if argumentos[0] == "test":
-            # 6 del login y 6 del recurso protegido (los 5 de siempre + sin login).
-            assert "Ran 12 tests" in resultado.stderr
+            # 7 del login (con el límite de registros) y 6 del recurso protegido (los 5 de siempre + sin login).
+            assert "Ran 13 tests" in resultado.stderr
     # Swagger tiene el botón Authorize para el token.
     assert "bearerFormat: JWT" in leer(proyecto / "schema.yml")
 

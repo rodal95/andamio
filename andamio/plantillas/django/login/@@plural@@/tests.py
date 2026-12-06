@@ -1,6 +1,7 @@
 """Tests del login con JWT. Ejecutalos con: python manage.py test @@plural@@"""
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -8,6 +9,10 @@ USUARIO = {"username": "ana", "email": "ana@ejemplo.com", "password": "una-clave
 
 
 class LoginTest(APITestCase):
+    def setUp(self):
+        # El límite de registros se cuenta en la caché: cada test empieza de cero.
+        cache.clear()
+
     def test_registro(self):
         respuesta = self.client.post("/api/registro/", USUARIO, format="json")
         self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED, respuesta.json())
@@ -47,3 +52,16 @@ class LoginTest(APITestCase):
         respuesta = self.client.post("/api/token/refresh/", {"refresh": tokens["refresh"]}, format="json")
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.assertIn("access", respuesta.json())
+
+    def test_registro_tiene_un_limite_por_ip(self):
+        for numero in range(10):
+            datos = {**USUARIO, "username": f"ana{numero}"}
+            self.assertEqual(self.client.post("/api/registro/", datos, format="json").status_code, status.HTTP_201_CREATED)
+        respuesta = self.client.post("/api/registro/", {**USUARIO, "username": "otra"}, format="json")
+        self.assertEqual(respuesta.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn("demasiadas cuentas", respuesta.json()["detail"])
+        # Otra IP (REMOTE_ADDR) sí puede; inventar X-Forwarded-For no sirve para saltear el límite.
+        otra_ip = self.client.post("/api/registro/", {**USUARIO, "username": "beto"}, format="json", REMOTE_ADDR="10.0.0.9")
+        self.assertEqual(otra_ip.status_code, status.HTTP_201_CREATED)
+        falsa = self.client.post("/api/registro/", {**USUARIO, "username": "caro"}, format="json", HTTP_X_FORWARDED_FOR="1.2.3.4")
+        self.assertEqual(falsa.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

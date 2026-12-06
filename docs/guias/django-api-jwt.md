@@ -26,6 +26,7 @@ El proyecto ya trae la configuración para funcionar como API REST
 | `rest_framework`, `django_filters`, `corsheaders`, `drf_spectacular` en `THIRD_PARTY_APPS` | La API, los filtros, CORS y Swagger. |
 | `LOCAL_APPS` | Tus apps: andamio agrega cada recurso acá. |
 | `REST_FRAMEWORK` | La API pide login por defecto (lo público lo dice en su vista); filtros, búsqueda y orden; listas por páginas de a 20 (`config/paginacion.py`); decimales como texto (`"10.50"`). |
+| `NUM_PROXIES` (del `.env`) | Cuántos proxies hay delante de la API (0 en tu PC, 1 en Railway o detrás del Next.js con login): sirve para saber la IP real en el límite de registros. |
 | `CORS_ALLOWED_ORIGINS` (del `.env`) | Qué páginas web pueden usar la API (React, Vue, la web HTML, Next.js, Expo). |
 | `SECRET_KEY`, `DEBUG`, `DATABASE_URL` (del `.env`) | Lo que cambia entre tu PC y un servidor. |
 
@@ -162,7 +163,10 @@ pip install -r requirements.txt
   | `POST /api/token/verify/` | `{"token"}` → 200 si es válido. |
   | `GET /api/yo/` | El usuario dueño del token (sin token: 401). |
 
-- 6 tests en `cuentas/tests.py`.
+- Un límite en `/api/registro/`: 10 cuentas por hora desde la misma IP (después, **429** con un
+  mensaje en español). La IP es la de quien se conecta; `X-Forwarded-For` solo se tiene en
+  cuenta si `NUM_PROXIES` (en el `.env`) dice cuántos proxies hay delante.
+- 7 tests en `cuentas/tests.py`.
 
 **Cómo funciona:** el usuario manda usuario y contraseña a `/api/token/` y recibe
 dos tokens. El de **acceso** (`access`, dura 60 minutos) se manda en cada pedido:
