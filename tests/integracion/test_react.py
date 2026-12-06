@@ -129,7 +129,7 @@ def test_servicio(con_piezas):
         "export interface Producto {",
         "  id: number;",
         "  nombre: string;",
-        "  precio: number;",
+        "  precio: number | string;",
         "  activo: boolean;",
         "  vence: string;",
         "const RUTA = '/productos/';",

@@ -24,7 +24,7 @@ _TIPOS_TS = {
     "str": "string",
     "text": "string",
     "int": "number",
-    "decimal": "number",
+    "decimal": "number | string",
     "float": "number",
     "bool": "boolean",
     "date": "string",
@@ -35,14 +35,14 @@ _TIPOS_TS = {
 
 _COMENTARIOS_TS = {
     "fk": "  // id de la relación (null: sin elegir)",
-    "decimal": "  // La API lo envía como número (no como texto)",
+    "decimal": '  // Django lo envía como texto ("10.50", sin perder centavos); FastAPI y Express, como número',
     "date": '  // fecha: "2025-03-15"',
     "datetime": '  // fecha y hora: "2025-03-15T10:30:00Z"',
 }
 
 _COMENTARIOS_JSDOC = {
     "fk": "id de la relación (null: sin elegir)",
-    "decimal": "número con 2 decimales",
+    "decimal": 'con 2 decimales: Django lo envía como texto ("10.50"); FastAPI y Express, como número',
     "date": 'fecha: "2025-03-15"',
     "datetime": 'fecha y hora: "2025-03-15T10:30:00Z"',
 }

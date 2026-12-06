@@ -55,7 +55,7 @@ def test_react_js_piezas(web_js, capsys):
     assert (web_js / "src/hooks/useContador.js").is_file()
     servicio = leer(web_js / "src/services/productoService.js")
     assert " * @typedef {Object} Producto" in servicio
-    assert " * @property {number} precio número con 2 decimales" in servicio
+    assert " * @property {number | string} precio con 2 decimales" in servicio
     assert ' * @property {string} vence fecha: "2025-03-15"' in servicio
     assert "const RUTA = '/productos/';" in servicio
     assert (web_js / "src/services/http.js").is_file()

@@ -108,6 +108,11 @@ Todos los cambios importantes de andamio. El proyecto usa
   borra el token y la sesión se cierra. En proyectos con un `http` anterior, el login lo
   explica en los siguientes pasos.
 
+### Cambiado
+- Django (API): los decimales viajan como texto (`"10.50"`), lo que hace DRF por defecto: sin
+  `COERCE_DECIMAL_TO_STRING = False`, que los mandaba como número y podía perder centavos.
+  En TypeScript, los campos `decimal` son `number | string`.
+
 ### Corregido
 - Login de FastAPI, Express y Next.js full stack: `/api/token/` respondía más rápido si el
   usuario no existía (no calculaba el hash) o estaba desactivado, y midiendo el tiempo se

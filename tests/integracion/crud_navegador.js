@@ -22,7 +22,8 @@ const ok = (c, m) => { if (!c) throw new Error('FALLÓ: ' + m); console.log('ok 
   await p.getByRole('button', { name: 'Guardar' }).click();
   await p.waitForURL(/\/productos\/\d+\/?$/);
   await p.getByText('Yerba mate').waitFor();
-  ok((await p.locator('dd').allInnerTexts()).includes('4850.5'), 'crear y ver el detalle (precio como número)');
+  // Django manda el decimal como texto ("4850.50"); FastAPI y Express, como número (4850.5).
+  ok((await p.locator('dd').allInnerTexts()).some((texto) => ['4850.5', '4850.50'].includes(texto)), 'crear y ver el detalle (el precio, sin perder centavos)');
   ok((await p.locator('dd').allInnerTexts()).includes('Sí'), 'booleano mostrado como Sí');
   await p.getByRole('button', { name: 'Editar' }).click();
   await p.waitForURL(/\/editar\/?$/);

@@ -84,7 +84,8 @@ def test_estructura_del_proyecto(proyecto):
     assert "10.0.2.2" in env
     settings = leer(proyecto / "config/settings.py")
     assert "AllowAny" in settings and "ATENCIÓN" in settings
-    assert '"COERCE_DECIMAL_TO_STRING": False' in settings
+    # Los decimales viajan como texto (lo que hace DRF): sin COERCE_DECIMAL_TO_STRING.
+    assert "COERCE_DECIMAL_TO_STRING" not in settings
     assert '"DEFAULT_PAGINATION_CLASS": None' in settings
 
 

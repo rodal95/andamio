@@ -134,8 +134,8 @@ REST_FRAMEWORK = {
     # Sin paginación: las listas se devuelven como un array, que es lo que esperan
     # los servicios generados para React y React Native.
     "DEFAULT_PAGINATION_CLASS": None,
-    # Los decimales se envían como números (10.5) y no como texto ("10.50").
-    "COERCE_DECIMAL_TO_STRING": False,
+    # Los decimales (precios, montos) viajan como texto ("10.50"), que es lo que hace DRF:
+    # así no se pierden centavos (un número como 10.5 se puede redondear mal en JavaScript).
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
 }
 
