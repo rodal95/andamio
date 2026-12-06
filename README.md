@@ -74,8 +74,9 @@ enlace en el menú.
 
 **Django REST con login:** `python -m andamio nuevo login` agrega el registro de usuarios y
 los tokens JWT (SimpleJWT: `/api/token/`, `/api/token/refresh/`, `/api/registro/`, `/api/yo/`).
-Un recurso generado con `--protegido` deja leer a cualquiera, pero crear, modificar y eliminar
-piden el token (`Authorization: Bearer <token>`). Del lado de React, `nuevo login` arma
+La API pide login por defecto: un recurso sin `--protegido` es público y lo dice en su vista
+(`AllowAny`), y uno con `--protegido` deja leer a cualquiera, pero crear, modificar y eliminar
+piden el token (`Authorization: Bearer <token>`). Las listas vienen por páginas de a 20. Del lado de React, `nuevo login` arma
 ingresar, crear una cuenta y la sesión (`useSesion()`), y `nuevo pagina Perfil --protegido`
 hace que una página pida ingresar; lo mismo en Vue, Next.js, HTML + JS y React Native (`nuevo
 pantalla perfil --protegido`, con el token guardado cifrado). FastAPI y Express también tienen `nuevo login`,

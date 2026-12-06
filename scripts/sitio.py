@@ -1221,8 +1221,9 @@ DESCRIPCIONES = {
     "django": [
         ("manage.py", "Herramienta de Django: runserver, migrate, makemigrations, test, createsuperuser."),
         ("requirements.txt", "Librerías del proyecto con sus versiones. Se instalan con pip install -r requirements.txt."),
-        ("config/settings.py", "Configuración: apps (LOCAL_APPS), base de datos, REST Framework, CORS y Swagger. Lee los valores del .env."),
+        ("config/settings.py", "Configuración: apps (LOCAL_APPS), base de datos, REST Framework (pide login por defecto, listas por páginas), CORS y Swagger. Lee los valores del .env."),
         ("config/urls.py", "Rutas del proyecto: /admin/, /api/docs/ (Swagger) y una línea por cada recurso."),
+        ("config/paginacion.py", "Cómo se dividen las listas de la API en páginas: de a 20 (?page=2), hasta 100 con ?page_size=."),
         ("config/wsgi.py", "Punto de entrada para publicar el proyecto en un servidor."),
         ("config/asgi.py", "Punto de entrada para publicar el proyecto en un servidor (modo asíncrono)."),
         ("*/migrations/__init__.py", "Carpeta donde Django guarda las migraciones: los cambios de la base de datos."),

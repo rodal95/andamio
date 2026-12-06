@@ -20,8 +20,8 @@ import { http } from './http';
 const RUTA = '/@@plural@@/';
 
 export const @@nombreCamel@@Service = {
-  /** @returns {Promise<@@Nombre@@[]>} */
-  listar: () => http.get(RUTA),
+  /** @returns {Promise<@@Nombre@@[]>} La API de Django la manda por páginas ({ count, results }, de a 20); FastAPI y Express, entera. */
+  listar: () => http.get(RUTA).then((datos) => (Array.isArray(datos) ? datos : datos.results)),
   /** @param {number} id @returns {Promise<@@Nombre@@>} */
   obtener: (id) => http.get(`${RUTA}${id}/`),
   /** @param {@@Nombre@@Datos} datos @returns {Promise<@@Nombre@@>} */

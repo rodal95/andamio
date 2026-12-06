@@ -109,6 +109,14 @@ Todos los cambios importantes de andamio. El proyecto usa
   explica en los siguientes pasos.
 
 ### Cambiado
+- Django (API): la API pide login por defecto (`DEFAULT_PERMISSION_CLASSES = IsAuthenticated`)
+  y lo público lo dice en su vista: un `recurso` sin `--protegido` lleva
+  `permission_classes = [AllowAny]`. Con `nuevo login --obligatorio`, los recursos nuevos ya no
+  se crean públicos y los siguientes pasos dicen cuáles siguen públicos.
+- Django (API): las listas vienen por páginas (`config/paginacion.py`: de a 20, `?page=2`, y
+  hasta 100 con `?page_size=`): `{"count", "next", "previous", "results"}`. Los servicios de
+  React, Vue, React Native, Next.js, la web y Reflex aceptan las dos formas (Django por
+  páginas; FastAPI y Express, la lista entera) y `listar()` sigue devolviendo una lista.
 - Django (API): los decimales viajan como texto (`"10.50"`), lo que hace DRF por defecto: sin
   `COERCE_DECIMAL_TO_STRING = False`, que los mandaba como número y podía perder centavos.
   En TypeScript, los campos `decimal` son `number | string`.

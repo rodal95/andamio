@@ -133,7 +133,7 @@ def test_servicio(con_piezas):
         "  activo: boolean;",
         "  vence: string;",
         "const RUTA = '/productos/';",
-        "http.get<Producto[]>(RUTA)",
+        "http.get<Producto[] | { results: Producto[] }>(RUTA).then((datos) => (Array.isArray(datos) ? datos : datos.results))",
         "http.patch<Producto>(`${RUTA}${id}/`, datos)",
     ]:
         assert esperado in servicio

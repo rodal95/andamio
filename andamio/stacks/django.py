@@ -176,7 +176,8 @@ _PERMISO_OBLIGATORIO = 'REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = ["rest_fr
 _CONFIG_OBLIGATORIO = f"""
 # Toda la API pide login (nuevo login --obligatorio): sin token, 401. Registrarse, pedir el
 # token y la documentación siguen abiertos (sus vistas lo dicen). Un recurso --protegido
-# sigue dejando ver: su vista lo dice (IsAuthenticatedOrReadOnly).
+# sigue dejando ver: su vista lo dice (IsAuthenticatedOrReadOnly). Los recursos que generes
+# desde ahora ya no se crean públicos (sin permission_classes = [AllowAny]).
 {_PERMISO_OBLIGATORIO}"""
 
 
@@ -188,10 +189,21 @@ def login_obligatorio(raiz: Path) -> bool:
         return False
 
 
-def _contexto_permisos(sol: Solicitud) -> dict[str, str]:
-    """--protegido: cualquiera puede leer; para crear, modificar y eliminar hay que tener login.
+# Sin --protegido, el recurso es público: lo dice en su vista, porque la API pide login por
+# defecto (DEFAULT_PERMISSION_CLASSES = IsAuthenticated en config/settings.py).
+_PERMISO_PUBLICO = (
+    "# Público: cualquiera puede leer, crear, modificar y eliminar (sin login). Para que crear,\n"
+    "# modificar y eliminar pidan login, generalo con --protegido; para que todo lo pida, borrá esta línea.\n"
+    "permission_classes = [AllowAny]"
+)
 
-    Con el login obligatorio (nuevo login --obligatorio), los tests entran con un usuario.
+
+def _contexto_permisos(sol: Solicitud) -> dict[str, str]:
+    """Sin --protegido, público (AllowAny, explícito). --protegido: cualquiera puede leer; para
+    crear, modificar y eliminar hay que tener login.
+
+    Con el login obligatorio (nuevo login --obligatorio), sin --protegido no dice nada: usa el
+    de config/settings.py (todo pide login), y los tests entran con un usuario.
     """
     if not sol.opciones.get("protegido"):
         if login_obligatorio(sol.raiz):
@@ -201,7 +213,7 @@ def _contexto_permisos(sol: Solicitud) -> dict[str, str]:
                 "import_usuario": "from django.contrib.auth import get_user_model",
                 "preparar_tests": _PREPARAR_TESTS_OBLIGATORIO,
             }
-        return {"import_permisos": "", "permisos": "", "import_usuario": "", "preparar_tests": ""}
+        return {"import_permisos": "from rest_framework.permissions import AllowAny", "permisos": _PERMISO_PUBLICO, "import_usuario": "", "preparar_tests": ""}
     return {
         "import_permisos": "from rest_framework.permissions import IsAuthenticatedOrReadOnly",
         "permisos": "# Leer es libre; crear, modificar y eliminar necesitan login (token JWT o sesión).\n"
@@ -442,8 +454,8 @@ RECURSO = Pieza(
         "campo_verificado": "campo que se controla en el test de modificación",
         "valor_verificado": "valor esperado de ese campo",
         "imports_tests": "import que necesitan los tests (puede estar vacío)",
-        "import_permisos": "import de IsAuthenticatedOrReadOnly (vacío sin --protegido)",
-        "permisos": "permission_classes del ViewSet (vacío sin --protegido)",
+        "import_permisos": "import de AllowAny (público) o IsAuthenticatedOrReadOnly (--protegido); vacío con el login obligatorio",
+        "permisos": "permission_classes del ViewSet: AllowAny (público) o IsAuthenticatedOrReadOnly (--protegido); vacío con el login obligatorio",
         "import_usuario": "import de get_user_model para los tests (vacío sin --protegido)",
         "preparar_tests": "setUp con un usuario y el test sin login (vacío sin --protegido)",
         "clase_viewset": "ModelViewSet, o ReadOnlyModelViewSet con --solo-lectura",
@@ -534,10 +546,31 @@ def _tests_sin_login(raiz: Path, login: str) -> list[str]:
     return apps
 
 
+def _apps_publicas(raiz: Path, login: str) -> list[str]:
+    """Las apps cuya vista dice AllowAny (los recursos generados sin --protegido): siguen públicas
+    aunque el login sea obligatorio."""
+    apps = []
+    for vistas in sorted(raiz.glob("*/views.py")):
+        if vistas.parent.name == login:
+            continue
+        try:
+            texto = vistas.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "permission_classes = [AllowAny]" in texto:
+            apps.append(vistas.parent.name)
+    return apps
+
+
 def _pasos_login(sol: Solicitud) -> list[str]:
     avisos = []
     if sol.opciones.get("obligatorio"):
+        publicas = _apps_publicas(sol.raiz, sol.nombre.plural)
+        for app in publicas:
+            avisos.append(f"# {app} sigue pública (permission_classes = [AllowAny]): para que pida login, borrá esa línea de {app}/views.py")
         for app in _tests_sin_login(sol.raiz, sol.nombre.plural):
+            if app in publicas:
+                continue  # sigue respondiendo sin login: sus tests no cambian
             avisos.append(
                 f"# {app}/tests.py pide sin usuario y ahora la API responde 401: en su setUp, "
                 "self.client.force_authenticate(get_user_model().objects.create_user(\"prueba\", password=\"clave-de-prueba-123\"))"
