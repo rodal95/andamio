@@ -24,7 +24,7 @@ _TIPOS_TS = {
     "str": "string",
     "text": "string",
     "int": "number",
-    "decimal": "number",
+    "decimal": "number | string",
     "float": "number",
     "bool": "boolean",
     "date": "string",
@@ -35,14 +35,14 @@ _TIPOS_TS = {
 
 _COMENTARIOS_TS = {
     "fk": "  // id de la relación (null: sin elegir)",
-    "decimal": "  // La API lo envía como número (no como texto)",
+    "decimal": '  // Django lo envía como texto ("10.50", sin perder centavos); FastAPI y Express, como número',
     "date": '  // fecha: "2025-03-15"',
     "datetime": '  // fecha y hora: "2025-03-15T10:30:00Z"',
 }
 
 _COMENTARIOS_JSDOC = {
     "fk": "id de la relación (null: sin elegir)",
-    "decimal": "número con 2 decimales",
+    "decimal": 'con 2 decimales: Django lo envía como texto ("10.50"); FastAPI y Express, como número',
     "date": 'fecha: "2025-03-15"',
     "datetime": 'fecha y hora: "2025-03-15T10:30:00Z"',
 }
@@ -159,6 +159,8 @@ def operaciones_pedidas(sol: Solicitud) -> tuple[str, ...]:
 
 
 _INICIO_SERVICIO = re.compile(r"^export const \w+ = \{$")
+# Funciones que van con una de OPERACIONES: buscar (una página de la lista, en Next.js) va con listar.
+_ACOMPANAN = {"buscar": "listar"}
 _FUNCION_SERVICIO = re.compile(r"^  (\w+): ")
 
 
@@ -186,7 +188,7 @@ def filtrar_operaciones(texto: str, operaciones: tuple[str, ...], guia: bool = T
         if funcion:
             nombre = funcion.group(1)
             encontradas.append(nombre)
-            if nombre in operaciones or nombre not in OPERACIONES:
+            if nombre in operaciones or (nombre not in OPERACIONES and _ACOMPANAN.get(nombre, nombre) in (*operaciones, nombre)):
                 cuerpo += bloque
             bloque = []
     cuerpo += bloque  # lo que queda después de la última función (comentarios)

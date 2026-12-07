@@ -120,8 +120,8 @@
     ],
     next: [
       ["npm install falla", "Revisá la versión de Node con node --version: Next.js necesita 20.9 o más nueva."],
-      ["La lista dice Failed to fetch", "La API tiene que estar andando y NEXT_PUBLIC_API_URL del .env tiene que apuntar a ella. Si cambiaste el .env, reiniciá npm run dev."],
-      ["React no puede leer la API (error de CORS)", "La dirección de la web (http://localhost:3000) tiene que estar en CORS_ALLOWED_ORIGINS del .env de la API (las APIs nuevas de andamio ya la traen)."],
+      ["La lista dice No se pudo conectar con la API", "La API tiene que estar andando y API_URL del .env tiene que apuntar a ella (en los proyectos anteriores, NEXT_PUBLIC_API_URL). El detalle está en la terminal de npm run dev. Si cambiaste el .env, reiniciá npm run dev."],
+      ["Error de CORS (proyectos anteriores)", "Los proyectos nuevos no lo tienen: las páginas le piden a /api/ de la misma app y el servidor de Next.js reenvía a la API. En uno anterior, La dirección de la web (http://localhost:3000) tiene que estar en CORS_ALLOWED_ORIGINS del .env de la API (las APIs nuevas de andamio ya la traen)."],
       ["Error: useState only works in Client Components", "El componente usa estado o eventos: agregá 'use client'; como primera línea del archivo."],
     ],
     "next-fullstack": [

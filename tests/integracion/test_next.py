@@ -1,6 +1,7 @@
 """Stacks next (frontend que usa una API) y next-fullstack (con su API y su base de datos)."""
 
 import json
+import os
 import subprocess
 import time
 import urllib.error
@@ -18,6 +19,8 @@ from .node import NPM, NPX, ejecutar, npm_install, requiere_node
 from .test_coherencia import CAMPOS
 from .test_crud_navegador import SCRIPT as SCRIPT_NAVEGADOR
 from .test_crud_navegador import requiere_playwright
+
+SCRIPT_BUSQUEDA = Path(__file__).with_name("crud_busqueda_navegador.js")
 
 EXT = {"ts": ("ts", "tsx"), "js": ("js", "jsx")}
 
@@ -79,7 +82,8 @@ def test_proyecto_frontend(web, variante):
     assert paquete["name"] == "mi-web" and "next" in paquete["dependencies"]
     assert "prisma" not in json.dumps(paquete)
     assert ("typescript" in paquete.get("devDependencies", {})) == (variante == "ts")
-    assert "NEXT_PUBLIC_API_URL=http://localhost:8000/api" in leer(web / ".env")
+    # La dirección de la API es solo del servidor: las páginas piden a /api/ (el puente).
+    assert "API_URL=http://localhost:8000/api" in leer(web / ".env") and "NEXT_PUBLIC_" not in leer(web / ".env").split("# Dirección")[1]
     assert ".env.example" not in leer(web / ".gitignore")  # .env.example se sube a git
     assert "next/font/google" not in leer(web / f"app/layout.{extx}")  # no descarga fuentes al compilar
     # El menú y el pie son componentes; app/layout los muestra con el Layout.
@@ -159,9 +163,64 @@ def test_piezas_de_interfaz(stack, variante, en_carpeta, monkeypatch):
     lista = leer(raiz / f"app/productos/page.{extx}")
     assert lista.startswith("'use client';") and "export default function ProductosPage()" in lista
     assert "from 'next/navigation'" in leer(raiz / f"app/productos/ProductoFormulario.{extx}")
+    # Las páginas piden a /api/ de esta app: en full stack, su API; en next, el puente.
     http = leer(raiz / f"services/http.{ext}")
-    por_defecto = "'/api'" if stack == "next-fullstack" else "'http://localhost:8000/api'"
-    assert f"process.env.NEXT_PUBLIC_API_URL ?? {por_defecto}" in http
+    assert "export const API_URL = '/api';" in http and "localStorage" not in http
+    puente = (raiz / f"app/api/[...ruta]/route.{ext}", raiz / f"lib/apiExterna.{ext}")
+    if stack == "next":
+        for archivo in puente:
+            assert archivo.is_file(), archivo
+        externa = leer(raiz / f"lib/apiExterna.{ext}")
+        assert "process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api'" in externa
+    else:
+        assert not any(archivo.exists() for archivo in puente)  # la API es la propia
+
+
+def test_crud_busca_y_pagina(web, variante):
+    """La lista del crud: búsqueda con espera (?search=), páginas (?page=) y estados vacíos."""
+    ext, extx = EXT[variante]
+    assert main(["nuevo", "crud", "producto", *CAMPOS]) == 0
+    servicio = leer(web / f"services/productoService.{ext}")
+    assert "  buscar: (busqueda = '', pagina = 1) => pedirPagina" in servicio and "from './paginas'" in servicio
+    paginas = leer(web / f"services/paginas.{ext}")
+    assert "export const POR_PAGINA = 20;" in paginas and "page_size: String(POR_PAGINA)" in paginas
+    assert "datos.slice((pagina - 1) * POR_PAGINA" in paginas and "datos.results" in paginas  # las dos formas de lista
+    lista = leer(web / f"app/productos/page.{extx}")
+    for esperado in (
+        "useSearchParams()",
+        "<Suspense",
+        "productoService.buscar(busqueda, pagina), [busqueda, pagina]",
+        "setTimeout(",
+        "router.replace(destino)",
+        "Todavía no hay registros.",
+        '<Link href="/productos/nuevo">Crear el primero</Link>',
+        "No hay resultados para",
+        "Página {pagina} de {datos.paginas}",
+    ):
+        assert esperado in lista, esperado
+    css = leer(web / "app/productos/productos.module.css")
+    assert ".buscar" in css and ".paginas" in css and ".vacio" in css
+
+
+def test_crud_con_un_servicio_anterior(web, variante, capsys):
+    """Un servicio generado antes no tiene buscar(): el crud dice qué agregar."""
+    ext, _ = EXT[variante]
+    assert main(["nuevo", "servicio", "producto", *CAMPOS]) == 0
+    servicio = web / f"services/productoService.{ext}"
+    servicio.write_text("\n".join(l for l in leer(servicio).splitlines() if "buscar" not in l), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["nuevo", "crud", "producto", *CAMPOS]) == 1
+    error = capsys.readouterr().err
+    assert "no tiene buscar()" in error and "pedirPagina(RUTA, busqueda, pagina)" in error
+    assert not (web / "app/productos").exists()
+
+
+def test_servicio_solo_crear_no_lleva_buscar(web, variante):
+    ext, _ = EXT[variante]
+    assert main(["nuevo", "servicio", "producto", "nombre", "--solo", "crear"]) == 0
+    assert "buscar" not in leer(web / f"services/productoService.{ext}").split(" = {")[1]
+    assert main(["nuevo", "servicio", "cliente", "nombre", "--solo", "listar"]) == 0
+    assert "  buscar: " in leer(web / f"services/clienteService.{ext}")
 
 
 @pytest.mark.parametrize("argumentos, esperado", [(["pagina", "Api"], "app/api"), (["crud", "api", "nombre", "--plural", "api"], "app/api")])
@@ -276,12 +335,15 @@ def _esperar(url: str, proceso: subprocess.Popen) -> None:
     pytest.fail(f"No respondió {url}")
 
 
-def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None) -> None:
-    """next build, next start y el CRUD en Chromium (el mismo script que para React)."""
+def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None, url_api: str = "") -> None:
+    """next build, next start y el CRUD en Chromium (el mismo script que para React). Con
+    url_api, además la búsqueda y las páginas de la lista (carga 25 productos en esa API)."""
     ejecutar([NPM, "run", "build"], raiz, env=entorno)
     servidor = subprocess.Popen(
         [NODE, "node_modules/next/dist/bin/next", "start", "-p", str(puerto), "-H", "127.0.0.1"],
         cwd=raiz,
+        # API_URL la lee el servidor al atender cada pedido (el puente), no al compilar.
+        env={**os.environ, **(entorno or {})},
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -290,6 +352,9 @@ def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None) -> 
         _esperar(url, servidor)
         resultado = ejecutar(["node", str(SCRIPT_NAVEGADOR), url], raiz, env={"NO_PROXY": "127.0.0.1,localhost"})
         assert resultado.stdout.count("ok - ") == 10, resultado.stdout
+        if url_api:
+            resultado = ejecutar(["node", str(SCRIPT_BUSQUEDA), url, url_api], raiz, env={"NO_PROXY": "127.0.0.1,localhost"})
+            assert resultado.stdout.count("ok - ") == 6, resultado.stdout
     finally:
         servidor.terminate()
         servidor.wait(timeout=30)
@@ -314,16 +379,18 @@ def test_fullstack_instala_migra_pasa_tests_y_funciona_en_el_navegador(app, vari
 @pytest.mark.lento
 @requiere_node
 @requiere_playwright
-@requiere("fastapi")
-def test_frontend_compila_y_usa_la_api_en_el_navegador(web, variante, en_carpeta, monkeypatch):
+# Django manda la lista por páginas ({count, results}); FastAPI, entera (se corta en la web).
+@pytest.mark.parametrize("backend", ["django", "fastapi"])
+def test_frontend_compila_y_usa_la_api_en_el_navegador(backend, web, variante, en_carpeta, monkeypatch):
+    pytest.importorskip(backend)
     for argumentos in (["componente", "Tarjeta"], ["pagina", "Contacto"], ["hook", "contador"], ["servicio", "cliente", "nombre"], ["crud", "producto", *CAMPOS]):
         assert main(["nuevo", *argumentos]) == 0
     npm_install(web)
     puerto = puerto_libre()
     # La API tiene que aceptar pedidos de la web (CORS), que va a estar en ese puerto.
-    with api_en_marcha("fastapi", en_carpeta, monkeypatch, [["producto", *CAMPOS]], cors=f"http://127.0.0.1:{puerto}") as url_api:
-        # La dirección de la API queda dentro de la web al compilar (NEXT_PUBLIC_...).
-        _compilar_y_probar(web, puerto, {"NEXT_PUBLIC_API_URL": url_api})
+    with api_en_marcha(backend, en_carpeta, monkeypatch, [["producto", *CAMPOS]], cors=f"http://127.0.0.1:{puerto}") as url_api:
+        # La dirección de la API la usa el servidor de Next.js (el puente app/api/[...ruta]).
+        _compilar_y_probar(web, puerto, {"API_URL": url_api}, url_api=url_api)
 
 
 
@@ -350,9 +417,26 @@ def test_login(web, variante):
         assert leer(web / archivo).startswith("'use client';"), archivo
     assert not leer(web / f"app/ingresar/page.{extx}").startswith("'use client'")
     assert "await searchParams" in leer(web / f"app/ingresar/page.{extx}")
-    # En el servidor no hay localStorage: useSesion() tiene lo que ve el servidor.
-    assert "() => EN_EL_SERVIDOR)" in leer(web / f"sesion/sesion.{ext}")
-    assert "alVencerLaSesion(() => cambiar(" in leer(web / f"sesion/sesion.{ext}")
+    # El servidor no sabe quién ingresó: useSesion() tiene lo que ve el servidor.
+    sesion = leer(web / f"sesion/sesion.{ext}")
+    assert "() => EN_EL_SERVIDOR)" in sesion and "alVencerLaSesion(() => cambiar(" in sesion
+    assert "import { alVencerLaSesion } from '@/services/http';" in sesion
+    # BFF: el token no toca el navegador. /api/token deja una cookie httpOnly y el puente la
+    # convierte en Authorization: Bearer para la API.
+    for texto in (sesion, leer(web / f"services/authService.{ext}"), leer(web / f"services/http.{ext}")):
+        assert "localStorage" not in texto and "guardarToken" not in texto
+    for archivo in (f"app/api/token/route.{ext}", f"app/api/salir/route.{ext}", f"app/api/[...ruta]/route.{ext}", f"lib/apiExterna.{ext}"):
+        assert (web / archivo).is_file(), archivo
+    token = leer(web / f"app/api/token/route.{ext}")
+    assert "cookieDeSesion(access, request)" in token and "status: 204" in token  # el token no vuelve a la página
+    externa = leer(web / f"lib/apiExterna.{ext}")
+    assert "HttpOnly; SameSite=Lax" in externa and "Authorization', `Bearer ${token}`" in externa
+    # La IP para el límite de registros: X-Real-IP (Railway la pisa con la real; X-Forwarded-For
+    # lo reenvía como viene). Y un POST de otro sitio no se reenvía.
+    assert "request.headers.get('x-real-ip')?.trim()" in externa and "cabeceras.set('X-Real-IP', ip)" in externa
+    assert "X-Forwarded-For'," not in externa  # Railway lo reenvía como viene: se puede inventar
+    assert "request.headers.get('x-forwarded-host') ?? request.headers.get('host')" in externa
+    assert "status: 403" in externa
     navbar = leer(web / f"components/Navbar/Navbar.{extx}")
     assert "import { MenuSesion } from '@/sesion';" in navbar and "<MenuSesion />" in navbar
     # El Layout no cambia sin --obligatorio.
@@ -402,19 +486,32 @@ def test_login_obligatorio_en_un_proyecto_sin_layout(web, capsys):
     assert "--protegido" in capsys.readouterr().err
 
 
-def test_login_con_un_http_sin_aviso_de_vencimiento(web, variante, capsys):
+# El services/http de los proyectos creados antes del puente: le pide directo a la API y
+# guarda el token en localStorage.
+HTTP_ANTERIOR = """export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api');
+export function leerToken() { return localStorage.getItem('token'); }
+export const http = { get: (ruta) => fetch(API_URL + ruta).then((r) => r.json()) };
+"""
+
+
+def test_login_con_un_http_anterior(web, variante, capsys):
+    """Un proyecto creado antes: el login con cookie no puede usar su http (localStorage)."""
     ext, _ = EXT[variante]
-    assert main(["nuevo", "servicio", "cliente", "nombre"]) == 0
-    http = web / f"services/http.{ext}"
-    texto = leer(http)
-    inicio = texto.index("let alVencer")
-    texto = texto[: texto.index("/**", inicio - 40) if variante == "js" else inicio] + texto[texto.index("function encabezados") - (60 if variante == "js" else 0) :]
-    http.write_text(texto.replace("alVencer?.();", ""), encoding="utf-8")
-    assert "alVencerLaSesion" not in leer(http)
+    (web / f"services/http.{ext}").write_text(HTTP_ANTERIOR, encoding="utf-8")
     capsys.readouterr()
-    assert main(["nuevo", "login"]) == 0
-    assert "import { leerToken } from '@/services/http';" in leer(web / f"sesion/sesion.{ext}")
-    assert "alVencerLaSesion" in capsys.readouterr().out
+    assert main(["nuevo", "login"]) == 1
+    error = capsys.readouterr().err
+    assert "localStorage" in error and "Borralo y generá el login de nuevo" in error
+    assert not (web / "sesion").exists()
+
+
+def test_crud_en_un_proyecto_con_un_http_anterior(web, variante):
+    """Su http no pasa por /api/: el crud lo sigue usando y no agrega el puente."""
+    ext, _ = EXT[variante]
+    (web / f"services/http.{ext}").write_text(HTTP_ANTERIOR, encoding="utf-8")
+    assert main(["nuevo", "crud", "producto", *CAMPOS]) == 0
+    assert leer(web / f"services/http.{ext}") == HTTP_ANTERIOR
+    assert not (web / "app/api").exists() and not (web / "lib").exists()
 
 
 # --- Login de next-fullstack (la API propia, la cookie httpOnly y proxy.ts) -------------
@@ -431,11 +528,14 @@ def test_login_fullstack(app, variante):
         # Lo mismo que en next (las plantillas de next, combinadas)...
         f"sesion/RutaProtegida.{extx}",
         f"app/ingresar/FormularioIngreso.{extx}",
-        # ...salvo authService y sesion, que son propios: el token va en la cookie.
+        # ...con la sesión en la cookie, como en next.
         f"services/authService.{ext}",
         f"sesion/sesion.{ext}",
     ):
         assert (app / archivo).is_file(), archivo
+    # La API es la de este proyecto: sin el puente a otra API.
+    assert not (app / f"app/api/[...ruta]/route.{ext}").exists() and not (app / f"lib/apiExterna.{ext}").exists()
+    assert "import { prisma }" in leer(app / f"app/api/token/route.{ext}")  # la de full stack, no la del puente
     assert "guardarToken" not in leer(app / f"services/authService.{ext}")
     assert "'/salir/'" in leer(app / f"services/authService.{ext}")
     assert "leerToken" not in leer(app / f"sesion/sesion.{ext}")

@@ -83,9 +83,22 @@ def test_estructura_del_proyecto(proyecto):
     assert "SECRET_KEY=cambiar" not in env
     assert "10.0.2.2" in env
     settings = leer(proyecto / "config/settings.py")
-    assert "AllowAny" in settings and "ATENCIÓN" in settings
-    assert '"COERCE_DECIMAL_TO_STRING": False' in settings
-    assert '"DEFAULT_PAGINATION_CLASS": None' in settings
+    # Cerrada por defecto: lo público lo dice en su vista (AllowAny).
+    assert '"DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"]' in settings
+    assert '"rest_framework.permissions.AllowAny"' not in settings
+    # Listas por páginas, de a 20 (hasta 100 con ?page_size=).
+    assert '"DEFAULT_PAGINATION_CLASS": "config.paginacion.Paginacion"' in settings
+    paginacion = leer(proyecto / "config/paginacion.py")
+    assert "page_size = 20" in paginacion and "max_page_size = 100" in paginacion and 'page_size_query_param = "page_size"' in paginacion
+    # Los decimales viajan como texto (lo que hace DRF): sin COERCE_DECIMAL_TO_STRING.
+    assert "COERCE_DECIMAL_TO_STRING" not in settings
+    # La IP real para el límite del registro: sin proxies, REMOTE_ADDR.
+    assert '"NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0"))' in settings
+    assert "NUM_PROXIES=0" in ejemplo and "X-Real-IP" in ejemplo
+    # Los recursos sin --protegido son públicos, y lo dicen en su vista.
+    assert main(["nuevo", "recurso", "cliente", "nombre"]) == 0
+    vista = leer(proyecto / "clientes/views.py")
+    assert "from rest_framework.permissions import AllowAny" in vista and "    permission_classes = [AllowAny]" in vista
 
 
 def test_dos_veces_el_mismo_proyecto(proyecto, en_carpeta, monkeypatch, capsys):
@@ -290,9 +303,10 @@ def test_recurso_protegido(proyecto):
     assert "permission_classes = [IsAuthenticatedOrReadOnly]" in vista
     assert "force_authenticate(usuario)" in tests and "def test_sin_login_no_se_puede_crear" in tests
     py_compile.compile(str(proyecto / "pedidos/tests.py"), doraise=True)
-    # Sin --protegido no queda rastro de los permisos.
+    # Sin --protegido es público, y lo dice (la API pide login por defecto).
     assert main(["nuevo", "recurso", "cliente", "nombre"]) == 0
-    assert "permission" not in leer(proyecto / "clientes/views.py")
+    vista = leer(proyecto / "clientes/views.py")
+    assert "permission_classes = [AllowAny]" in vista and "IsAuthenticatedOrReadOnly" not in vista
     assert "get_user_model" not in leer(proyecto / "clientes/tests.py")
 
 
@@ -317,8 +331,9 @@ def test_login_y_protegido_funcionan(proyecto):
         resultado = manage(proyecto, *argumentos)
         assert resultado.returncode == 0, f"manage.py {' '.join(argumentos)}\n{resultado.stdout}\n{resultado.stderr}"
         if argumentos[0] == "test":
-            # 6 del login y 6 del recurso protegido (los 5 de siempre + sin login).
-            assert "Ran 12 tests" in resultado.stderr
+            # 9 del login (con el límite de registros, también detrás de Railway) y 6 del recurso
+            # protegido (los 5 de siempre + sin login).
+            assert "Ran 15 tests" in resultado.stderr
     # Swagger tiene el botón Authorize para el token.
     assert "bearerFormat: JWT" in leer(proyecto / "schema.yml")
 
@@ -337,14 +352,14 @@ class RelacionTest(APITestCase):
         respuesta = self.client.post("/api/productos/", {"nombre": "Mate", "categoria": yerbas.pk}, format="json")
         self.assertEqual(respuesta.status_code, 201, respuesta.json())
         self.assertEqual(respuesta.json()["categoria_texto"], "Yerbas")
-        self.assertEqual(self.client.get(f"/api/productos/?categoria={yerbas.pk}").json()[0]["nombre"], "Mate")
+        self.assertEqual(self.client.get(f"/api/productos/?categoria={yerbas.pk}").json()["results"][0]["nombre"], "Mate")
         # Un id que no existe: 400 con el error en el campo.
         respuesta = self.client.post("/api/productos/", {"nombre": "Otro", "categoria": 999}, format="json")
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("categoria", respuesta.json())
         # Si se borra la categoría, el producto queda sin categoría.
         yerbas.delete()
-        self.assertIsNone(self.client.get("/api/productos/").json()[0]["categoria"])
+        self.assertIsNone(self.client.get("/api/productos/").json()["results"][0]["categoria"])
 '''
 
 
@@ -446,8 +461,8 @@ def test_login_obligatorio(en_carpeta, monkeypatch, capsys):
     salida = capsys.readouterr().out
     settings = (raiz / "config/settings.py").read_text(encoding="utf-8")
     assert 'REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"] = ["rest_framework.permissions.IsAuthenticated"]' in settings
-    # El recurso que ya estaba: sus tests piden sin usuario. Los pasos lo dicen.
-    assert "notas/tests.py pide sin usuario" in salida
+    # El recurso que ya estaba es público (AllowAny en su vista): sigue así, y los pasos lo dicen.
+    assert "notas sigue pública" in salida and "notas/tests.py pide sin usuario" not in salida
     # Uno nuevo entra a sus tests con un usuario, y controla el 401.
     assert main(["nuevo", "recurso", "pedido", "total:decimal"]) == 0
     tests = (raiz / "pedidos/tests.py").read_text(encoding="utf-8")
@@ -459,6 +474,7 @@ def test_login_sin_obligatorio_no_cambia_los_permisos(en_carpeta, monkeypatch):
     raiz = en_carpeta / "api"
     monkeypatch.chdir(raiz)
     assert main(["nuevo", "login"]) == 0
-    assert "IsAuthenticated\"]" not in (raiz / "config/settings.py").read_text(encoding="utf-8")
+    assert 'REST_FRAMEWORK["DEFAULT_PERMISSION_CLASSES"]' not in (raiz / "config/settings.py").read_text(encoding="utf-8")
     assert main(["nuevo", "recurso", "nota", "texto"]) == 0
     assert "force_authenticate" not in (raiz / "notas/tests.py").read_text(encoding="utf-8")
+    assert "permission_classes = [AllowAny]" in (raiz / "notas/views.py").read_text(encoding="utf-8")

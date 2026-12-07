@@ -39,3 +39,30 @@
   color: #b42318;
   font-weight: normal;
 }
+
+.buscar {
+  font: inherit;
+  width: 100%;
+  max-width: 360px;
+  padding: 6px 8px;
+  margin: 8px 0 12px;
+}
+
+.vacio {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 16px 0;
+}
+
+.vacio p {
+  margin: 0;
+}
+
+.paginas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}

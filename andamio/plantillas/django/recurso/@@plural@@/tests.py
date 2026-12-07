@@ -27,8 +27,11 @@ class @@Nombre@@APITest(APITestCase):
         self.crear()
         respuesta = self.client.get(URL)
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
-        # Sin paginación, la respuesta es directamente una lista.
-        self.assertEqual(len(respuesta.json()), 1)
+        # La lista viene por páginas (config/paginacion.py): {"count": 1, "results": [...]}.
+        # En un proyecto creado antes, sin paginación, es directamente la lista.
+        datos = respuesta.json()
+        registros = datos["results"] if isinstance(datos, dict) else datos
+        self.assertEqual(len(registros), 1)
 
     def test_obtener(self):
         objeto = self.crear()

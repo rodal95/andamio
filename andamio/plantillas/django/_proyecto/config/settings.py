@@ -122,21 +122,26 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # --- API REST (Django REST Framework) ------------------------------------------
 
 REST_FRAMEWORK = {
-    # ATENCIÓN: AllowAny deja que CUALQUIERA lea, cree, modifique y borre datos.
-    # Sirve solo para desarrollar. Antes de publicar la API, agregá autenticación.
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    # Toda la API pide login por defecto. Lo que es público lo dice en su vista:
+    # permission_classes = [AllowAny] (los recursos generados sin --protegido, el registro
+    # y el token). Así, si te olvidás de algo, queda cerrado y no abierto.
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # Filtros (?campo=valor), búsqueda (?search=texto) y orden (?ordering=campo).
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
-    # Sin paginación: las listas se devuelven como un array, que es lo que esperan
-    # los servicios generados para React y React Native.
-    "DEFAULT_PAGINATION_CLASS": None,
-    # Los decimales se envían como números (10.5) y no como texto ("10.50").
-    "COERCE_DECIMAL_TO_STRING": False,
+    # Las listas vienen por páginas: {"count": 57, "next": "...", "previous": null, "results": [...]}.
+    # De a 20 (?page=2 para la siguiente); con ?page_size=50 se piden más, hasta 100.
+    "DEFAULT_PAGINATION_CLASS": "config.paginacion.Paginacion",
+    # Los decimales (precios, montos) viajan como texto ("10.50"), que es lo que hace DRF:
+    # así no se pierden centavos (un número como 10.5 se puede redondear mal en JavaScript).
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Cuántos proxies hay delante de la API (Railway, nginx, o el Next.js con login, que
+    # reenvía los pedidos): sirve para saber la IP real de quien pide (límite del registro).
+    # 0 = la API recibe los pedidos directo. No lo subas si no hay proxy: se podría falsear la IP.
+    "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0")),
 }
 
 # Documentación interactiva de la API: http://127.0.0.1:8000/api/docs/

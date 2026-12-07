@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { authService } from '@/services/authService';
-import { @@importar_http@@ } from '@/services/http';
+@@importar_http@@
 
 /**
  * @typedef {import('@/services/authService').Usuario} Usuario
@@ -13,12 +13,12 @@ import { @@importar_http@@ } from '@/services/http';
 // guía: La sesión: quién ingresó, compartido por toda la app. Se guarda acá, fuera de los
 // guía: componentes; cada componente que llama a useSesion() se vuelve a dibujar cuando cambia
 // guía: (como con un Context, pero sin tener que envolver la app en un Provider).
-// guía: Es del navegador ('use client'): el token está en localStorage, que el servidor no tiene.
+// guía: El token está en una cookie httpOnly: esto solo sabe quién ingresó (se lo pregunta a la API).
 
 /**
  * @typedef {Object} Estado
  * @property {Usuario | null} usuario
- * @property {boolean} cargando true mientras se averigua, al abrir la app, si el token guardado sigue sirviendo
+ * @property {boolean} cargando true mientras se averigua, al abrir la página, si hay una sesión
  */
 
 // guía: Lo que ve el servidor cuando arma el HTML de la página: todavía no sabe si alguien
@@ -26,8 +26,7 @@ import { @@importar_http@@ } from '@/services/http';
 /** @type {Estado} */
 const EN_EL_SERVIDOR = { usuario: null, cargando: true };
 
-/** @type {Estado} */
-let estado = { usuario: null, cargando: leerToken() !== null };
+let estado = EN_EL_SERVIDOR;
 /** @type {Set<() => void>} */
 const avisos = new Set();
 
@@ -45,15 +44,12 @@ function suscribirse(avisar) {
   };
 }
 
-// guía: Al abrir la app: si hay un token guardado, se pregunta a la API de quién es.
-if (estado.cargando) {
+// guía: Al abrir la página (en el navegador): se le pregunta a la API si hay una sesión.
+if (typeof window !== 'undefined') {
   authService
     .yo()
     .then((usuario) => cambiar({ usuario, cargando: false }))
-    .catch(() => {
-      authService.salir(); // venció o no es válido
-      cambiar({ usuario: null, cargando: false });
-    });
+    .catch(() => cambiar({ usuario: null, cargando: false }));
 }
 
 @@al_vencer@@
@@ -80,8 +76,8 @@ export async function registrarse(datos) {
   await ingresar({ username: datos.username, password: datos.password });
 }
 
-export function salir() {
-  authService.salir();
+export async function salir() {
+  await authService.salir().catch(() => undefined); // si falla, igual se olvida quién ingresó
   cambiar({ usuario: null, cargando: false });
 }
 

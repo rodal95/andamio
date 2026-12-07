@@ -15,7 +15,8 @@ export type @@Nombre@@Datos = Omit<@@Nombre@@, 'id' | 'creado' | 'actualizado'>;
 const RUTA = '/@@plural@@/';
 
 export const @@nombreCamel@@Service = {
-  listar: () => http.get<@@Nombre@@[]>(RUTA),
+  // La API de Django manda la lista por páginas ({ count, results }, de a 20); FastAPI y Express, entera.
+  listar: () => http.get<@@Nombre@@[] | { results: @@Nombre@@[] }>(RUTA).then((datos) => (Array.isArray(datos) ? datos : datos.results)),
   obtener: (id: number) => http.get<@@Nombre@@>(`${RUTA}${id}/`),
   crear: (datos: @@Nombre@@Datos) => http.post<@@Nombre@@>(RUTA, datos),
   /** Modifica solo los campos que mandes. */
