@@ -416,7 +416,7 @@ export function PruebaUso() {
       <button onClick={() => setValor(valor + 1)}>{valor}</button>
       <button onClick={reiniciar}>0</button>
       {productos.map((p) => (
-        <p key={p.id}>{p.nombre} {p.precio.toFixed(2)}</p>
+        <p key={p.id}>{p.nombre} {Number(p.precio).toFixed(2)}</p>
       ))}
     </TarjetaProducto>
   );

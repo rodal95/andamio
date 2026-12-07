@@ -126,9 +126,14 @@ Todos los cambios importantes de andamio. El proyecto usa
   páginas; FastAPI y Express, la lista entera) y `listar()` sigue devolviendo una lista.
 - Django (API): los decimales viajan como texto (`"10.50"`), lo que hace DRF por defecto: sin
   `COERCE_DECIMAL_TO_STRING = False`, que los mandaba como número y podía perder centavos.
-  En TypeScript, los campos `decimal` son `number | string`.
+  En TypeScript, los campos `decimal` son `number | string`: para hacer cuentas o mostrarlos con
+  `toFixed`, pasalos por `Number(...)` (`Number(p.precio).toFixed(2)`); TypeScript avisa si no.
 
 ### Corregido
+- Tests de FastAPI (`test_tests_generados`): fallaban con cualquier instalación nueva porque
+  FastAPI importa `opentelemetry._logs`, que opentelemetry 1.46 marcó como deprecado, y los tests
+  generados corren con los avisos como errores. Se ignora solo ese aviso (por su texto); cualquier
+  otro sigue fallando. Los proyectos generados no cambian.
 - Next.js: el login guardaba el token en `localStorage`, donde cualquier script que se colara
   en la página lo podía leer. Ahora es un BFF, como el de Next.js full stack: las páginas le
   piden a `/api/` de la misma app; `app/api/token` le pide el token a la API y lo deja en una
