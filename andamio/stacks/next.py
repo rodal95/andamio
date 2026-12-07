@@ -29,6 +29,8 @@ _MARCADORES = {**_js.MARCADORES_EXTENSION, "api_por_defecto": "dirección de la 
 # Lo traen servicio, crud y login junto con services/http (si todavía no está).
 _PUENTE = frozenset(f"{ruta}.{ext}" for ruta in ("app/api/[...ruta]/route", "lib/apiExterna") for ext in ("ts", "js"))
 _HTTP = frozenset({"services/http.ts", "services/http.js"})
+# Una página de una lista con búsqueda (buscar() de los servicios): la traen servicio y crud.
+_PAGINAS = frozenset({"services/paginas.ts", "services/paginas.js"})
 
 
 def _http_anterior(raiz: Path) -> bool:
@@ -112,8 +114,27 @@ def _contexto_pagina(sol: Solicitud) -> dict[str, str]:
     return {"lectura_protegido": _lectura_protegido(sol, f"app/{sol.nombre.kebab}")}
 
 
+def _validar_servicio_con_buscar(sol: Solicitud) -> None:
+    """La lista del crud usa buscar() (búsqueda y páginas): un servicio generado antes no lo tiene."""
+    ext = _js.MARCADORES_VARIANTE[sol.variante or "ts"]["ext"]
+    archivo = sol.raiz / "services" / f"{sol.nombre.camel}Service.{ext}"
+    try:
+        texto = archivo.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return  # no existe: el crud lo crea con buscar()
+    if "  buscar: " not in texto:
+        raise AndamioError(
+            f"Tu services/{archivo.name} es de una versión anterior: no tiene buscar(), que usa la lista del crud "
+            "(búsqueda y páginas).",
+            f"Agregale esta línea en {sol.nombre.camel}Service (y el import de pedirPagina, de services/paginas): "
+            f"buscar: (busqueda = '', pagina = 1) => pedirPagina(RUTA, busqueda, pagina), "
+            "o borralo y generá el crud de nuevo.",
+        )
+
+
 def _contexto_crud(sol: Solicitud) -> dict[str, str]:
     _validar_protegido(sol)
+    _validar_servicio_con_buscar(sol)
     # contexto_crud es el de React (con <RutaProtegida> en las rutas de App): acá se protege
     # con un layout, así que se calcula sin --protegido.
     contexto = _js.contexto_crud(dataclasses.replace(sol, opciones={**sol.opciones, "protegido": False}))
@@ -229,7 +250,7 @@ SERVICIO = Pieza(
     contexto=_js.contexto_servicio,
     marcadores={**_js.MARCADORES_SERVICIO, **_MARCADORES},
     existe_si=("services/@@nombreCamel@@Service.@@ext@@",),
-    si_no_existe=_HTTP | _PUENTE,
+    si_no_existe=_HTTP | _PUENTE | _PAGINAS,
     omitir=_puente_a_omitir,
     **_js.OPCION_SOLO,
     siguiente_paso=[
@@ -243,7 +264,8 @@ CRUD = Pieza(
     clave="crud",
     lectura=(
         ('services/@@nombreCamel@@Service.@@ext@@', 'cómo se habla con la API (/api/@@plural@@/)'),
-        ('app/@@pluralKebab@@/page.@@extx@@', 'la lista (/@@pluralKebab@@)'),
+        ('app/@@pluralKebab@@/page.@@extx@@', 'la lista (/@@pluralKebab@@): búsqueda y páginas en la dirección (?search=, ?page=)'),
+        ('services/paginas.@@ext@@', 'buscar() pide una página de la lista (de a 20), con Django o con las otras APIs'),
         ('components/@@Nombre@@Detalle/@@Nombre@@Detalle.@@extx@@', 'muestra uno y avisa con onEditar / onEliminar'),
         ('app/@@pluralKebab@@/[id]/page.@@extx@@', 'la página del detalle (con eliminar)'),
         ('app/@@pluralKebab@@/@@Nombre@@Formulario.@@extx@@', 'el formulario, que usan nuevo y editar'),
@@ -271,7 +293,8 @@ CRUD = Pieza(
             "hooks/useConsulta.ts",
             "hooks/useConsulta.js",
         }
-    ),
+    )
+    | _PAGINAS,
     inserciones=(_enlace('<Link href="/@@pluralKebab@@">@@titulo@@</Link>'), _export("@@Nombre@@Detalle")),
     siguiente_paso=[
         "npm run dev",

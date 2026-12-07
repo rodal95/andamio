@@ -20,6 +20,8 @@ from .test_coherencia import CAMPOS
 from .test_crud_navegador import SCRIPT as SCRIPT_NAVEGADOR
 from .test_crud_navegador import requiere_playwright
 
+SCRIPT_BUSQUEDA = Path(__file__).with_name("crud_busqueda_navegador.js")
+
 EXT = {"ts": ("ts", "tsx"), "js": ("js", "jsx")}
 
 
@@ -174,6 +176,53 @@ def test_piezas_de_interfaz(stack, variante, en_carpeta, monkeypatch):
         assert not any(archivo.exists() for archivo in puente)  # la API es la propia
 
 
+def test_crud_busca_y_pagina(web, variante):
+    """La lista del crud: búsqueda con espera (?search=), páginas (?page=) y estados vacíos."""
+    ext, extx = EXT[variante]
+    assert main(["nuevo", "crud", "producto", *CAMPOS]) == 0
+    servicio = leer(web / f"services/productoService.{ext}")
+    assert "  buscar: (busqueda = '', pagina = 1) => pedirPagina" in servicio and "from './paginas'" in servicio
+    paginas = leer(web / f"services/paginas.{ext}")
+    assert "export const POR_PAGINA = 20;" in paginas and "page_size: String(POR_PAGINA)" in paginas
+    assert "datos.slice((pagina - 1) * POR_PAGINA" in paginas and "datos.results" in paginas  # las dos formas de lista
+    lista = leer(web / f"app/productos/page.{extx}")
+    for esperado in (
+        "useSearchParams()",
+        "<Suspense",
+        "productoService.buscar(busqueda, pagina), [busqueda, pagina]",
+        "setTimeout(",
+        "router.replace(destino)",
+        "Todavía no hay registros.",
+        '<Link href="/productos/nuevo">Crear el primero</Link>',
+        "No hay resultados para",
+        "Página {pagina} de {datos.paginas}",
+    ):
+        assert esperado in lista, esperado
+    css = leer(web / "app/productos/productos.module.css")
+    assert ".buscar" in css and ".paginas" in css and ".vacio" in css
+
+
+def test_crud_con_un_servicio_anterior(web, variante, capsys):
+    """Un servicio generado antes no tiene buscar(): el crud dice qué agregar."""
+    ext, _ = EXT[variante]
+    assert main(["nuevo", "servicio", "producto", *CAMPOS]) == 0
+    servicio = web / f"services/productoService.{ext}"
+    servicio.write_text("\n".join(l for l in leer(servicio).splitlines() if "buscar" not in l), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["nuevo", "crud", "producto", *CAMPOS]) == 1
+    error = capsys.readouterr().err
+    assert "no tiene buscar()" in error and "pedirPagina(RUTA, busqueda, pagina)" in error
+    assert not (web / "app/productos").exists()
+
+
+def test_servicio_solo_crear_no_lleva_buscar(web, variante):
+    ext, _ = EXT[variante]
+    assert main(["nuevo", "servicio", "producto", "nombre", "--solo", "crear"]) == 0
+    assert "buscar" not in leer(web / f"services/productoService.{ext}").split(" = {")[1]
+    assert main(["nuevo", "servicio", "cliente", "nombre", "--solo", "listar"]) == 0
+    assert "  buscar: " in leer(web / f"services/clienteService.{ext}")
+
+
 @pytest.mark.parametrize("argumentos, esperado", [(["pagina", "Api"], "app/api"), (["crud", "api", "nombre", "--plural", "api"], "app/api")])
 def test_rutas_reservadas(web, capsys, argumentos, esperado):
     capsys.readouterr()
@@ -286,8 +335,9 @@ def _esperar(url: str, proceso: subprocess.Popen) -> None:
     pytest.fail(f"No respondió {url}")
 
 
-def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None) -> None:
-    """next build, next start y el CRUD en Chromium (el mismo script que para React)."""
+def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None, url_api: str = "") -> None:
+    """next build, next start y el CRUD en Chromium (el mismo script que para React). Con
+    url_api, además la búsqueda y las páginas de la lista (carga 25 productos en esa API)."""
     ejecutar([NPM, "run", "build"], raiz, env=entorno)
     servidor = subprocess.Popen(
         [NODE, "node_modules/next/dist/bin/next", "start", "-p", str(puerto), "-H", "127.0.0.1"],
@@ -302,6 +352,9 @@ def _compilar_y_probar(raiz: Path, puerto: int, entorno: dict | None = None) -> 
         _esperar(url, servidor)
         resultado = ejecutar(["node", str(SCRIPT_NAVEGADOR), url], raiz, env={"NO_PROXY": "127.0.0.1,localhost"})
         assert resultado.stdout.count("ok - ") == 10, resultado.stdout
+        if url_api:
+            resultado = ejecutar(["node", str(SCRIPT_BUSQUEDA), url, url_api], raiz, env={"NO_PROXY": "127.0.0.1,localhost"})
+            assert resultado.stdout.count("ok - ") == 6, resultado.stdout
     finally:
         servidor.terminate()
         servidor.wait(timeout=30)
@@ -337,7 +390,7 @@ def test_frontend_compila_y_usa_la_api_en_el_navegador(backend, web, variante, e
     # La API tiene que aceptar pedidos de la web (CORS), que va a estar en ese puerto.
     with api_en_marcha(backend, en_carpeta, monkeypatch, [["producto", *CAMPOS]], cors=f"http://127.0.0.1:{puerto}") as url_api:
         # La dirección de la API la usa el servidor de Next.js (el puente app/api/[...ruta]).
-        _compilar_y_probar(web, puerto, {"API_URL": url_api})
+        _compilar_y_probar(web, puerto, {"API_URL": url_api}, url_api=url_api)
 
 
 

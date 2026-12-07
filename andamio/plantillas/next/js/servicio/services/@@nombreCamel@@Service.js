@@ -1,4 +1,5 @@
 import { http } from './http';
+import { pedirPagina } from './paginas';
 
 /**
  * @@nombreTitulo@@ tal como lo devuelve la API: /api/@@plural@@/
@@ -22,6 +23,8 @@ const RUTA = '/@@plural@@/';
 export const @@nombreCamel@@Service = {
   /** @returns {Promise<@@Nombre@@[]>} La API de Django la manda por páginas ({ count, results }, de a 20); FastAPI y Express, entera. */
   listar: () => http.get(RUTA).then((datos) => (Array.isArray(datos) ? datos : datos.results)),
+  /** Una página de la lista (de a 20), con búsqueda en los campos de texto: la usa la lista del crud. @returns {Promise<import('./paginas').Pagina<@@Nombre@@>>} */
+  buscar: (busqueda = '', pagina = 1) => pedirPagina(RUTA, busqueda, pagina),
   /** @param {number} id @returns {Promise<@@Nombre@@>} */
   obtener: (id) => http.get(`${RUTA}${id}/`),
   /** @param {@@Nombre@@Datos} datos @returns {Promise<@@Nombre@@>} */

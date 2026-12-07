@@ -6,6 +6,13 @@ Todos los cambios importantes de andamio. El proyecto usa
 ## [Sin publicar]
 
 ### Agregado
+- Next.js: la lista del `crud` busca y pagina. Un buscador (`?search=`, espera 300 ms después de
+  la última tecla) y páginas de a 20 (`?page=`, con Anterior y Siguiente), las dos en la
+  dirección: al volver del detalle, o con Atrás, la lista queda como estaba. Sin registros dice
+  qué hacer, con el botón "Crear el primero"; sin resultados, lo dice. Los servicios suman
+  `buscar(busqueda, pagina)` (con `services/paginas`, que sirve con la lista por páginas de
+  Django y con la lista entera de FastAPI, Express y Next.js full stack). Con un servicio
+  generado antes, `crud` dice qué línea agregar. `--solo` deja `buscar` solo si está `listar`.
 - FastAPI: `nuevo login`, con las mismas rutas y respuestas que la API de Django
   (`/api/registro/`, `/api/token/`, `/api/token/refresh/`, `/api/yo/`): el login de React
   funciona igual con las dos. Usuarios con la contraseña con hash (PBKDF2, como Django),

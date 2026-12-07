@@ -69,8 +69,10 @@ ejemplos](docs/guias/comandos.md), [cómo combinar piezas y proyectos](docs/guia
 formulario para crear y editar, conectados a la API (Django, FastAPI o Express) y con sus rutas
 (`/productos`, `/productos/nuevo`, `/productos/3`, `/productos/3/editar`). Las
 páginas usan el servicio; el componente `ProductoDetalle` solo muestra los datos y
-avisa con `onEditar` / `onEliminar`. Cada `pagina` también queda con su ruta y su
-enlace en el menú.
+avisa con `onEditar` / `onEliminar`. En Next.js, la lista trae un buscador (espera a que
+termines de escribir) y páginas de a 20, las dos en la dirección (`/productos?search=yerba&page=2`),
+así al volver del detalle queda como estaba; y si no hay nada, lo dice con un botón para crear el
+primero. Cada `pagina` también queda con su ruta y su enlace en el menú.
 
 **Django REST con login:** `python -m andamio nuevo login` agrega el registro de usuarios y
 los tokens JWT (SimpleJWT: `/api/token/`, `/api/token/refresh/`, `/api/registro/`, `/api/yo/`).
