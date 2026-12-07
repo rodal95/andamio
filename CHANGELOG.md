@@ -134,16 +134,19 @@ Todos los cambios importantes de andamio. El proyecto usa
   piden a `/api/` de la misma app; `app/api/token` le pide el token a la API y lo deja en una
   cookie httpOnly (`SameSite=Lax`, `Secure` con https), y `app/api/[...ruta]` (con
   `lib/apiExterna`) reenvía cada pedido a la API con `Authorization: Bearer` (no reenvía los
-  POST, PUT, PATCH y DELETE que vienen de otro sitio, y a la API le pasa como IP solo el último
-  valor de `X-Forwarded-For`, el que agrega el proxy de delante). La dirección de
+  POST, PUT, PATCH y DELETE que vienen de otro sitio, y a la API le pasa la IP de `X-Real-IP`,
+  que el proxy de Railway pisa con la real; `X-Forwarded-For` no, porque Railway lo reenvía como
+  viene y se puede inventar). La dirección de
   la API pasa a `API_URL` en el `.env`, solo del servidor (sigue leyendo `NEXT_PUBLIC_API_URL`
   si está), y la API ya no necesita CORS para la web. `servicio` y `crud` traen el puente junto
   con `services/http`. En un proyecto anterior, `crud` y `servicio` siguen usando su `http` (sin
   el puente) y `nuevo login` explica que hay que borrarlo para generar el nuevo.
 - Django (API): `/api/registro/` no tenía límite: un programa podía crear miles de cuentas.
   Ahora acepta 10 por hora desde la misma IP (después, 429 con un mensaje en español). La IP
-  es la de la conexión; `X-Forwarded-For` solo cuenta si `NUM_PROXIES` (nuevo en el `.env`)
-  dice cuántos proxies hay delante, así no se puede saltear inventando la IP.
+  es la de la conexión (`NUM_PROXIES=0`, nuevo en el `.env`); con `NUM_PROXIES=1` (Railway), la
+  de `X-Real-IP` validada (Railway la pisa con la real; `X-Forwarded-For` lo reenvía como viene,
+  así que no sirve), y si falta, la de Django REST framework. Así no se puede saltear inventando
+  la IP. La base `LimitePorIP` (en `cuentas/limites.py`) sirve para otros límites por IP.
 - Login de FastAPI, Express y Next.js full stack: `/api/token/` respondía más rápido si el
   usuario no existía (no calculaba el hash) o estaba desactivado, y midiendo el tiempo se
   podía averiguar qué usuarios existen. Ahora `puedeIngresar` / `puede_ingresar` siempre

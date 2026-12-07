@@ -431,9 +431,10 @@ def test_login(web, variante):
     assert "cookieDeSesion(access, request)" in token and "status: 204" in token  # el token no vuelve a la página
     externa = leer(web / f"lib/apiExterna.{ext}")
     assert "HttpOnly; SameSite=Lax" in externa and "Authorization', `Bearer ${token}`" in externa
-    # La IP para el límite de registros: solo la última de X-Forwarded-For (las anteriores se
-    # pueden inventar). Y un POST de otro sitio no se reenvía.
-    assert "(request.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim()" in externa
+    # La IP para el límite de registros: X-Real-IP (Railway la pisa con la real; X-Forwarded-For
+    # lo reenvía como viene). Y un POST de otro sitio no se reenvía.
+    assert "request.headers.get('x-real-ip')?.trim()" in externa and "cabeceras.set('X-Real-IP', ip)" in externa
+    assert "X-Forwarded-For'," not in externa  # Railway lo reenvía como viene: se puede inventar
     assert "request.headers.get('x-forwarded-host') ?? request.headers.get('host')" in externa
     assert "status: 403" in externa
     navbar = leer(web / f"components/Navbar/Navbar.{extx}")

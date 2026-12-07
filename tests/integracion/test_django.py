@@ -94,7 +94,7 @@ def test_estructura_del_proyecto(proyecto):
     assert "COERCE_DECIMAL_TO_STRING" not in settings
     # La IP real para el límite del registro: sin proxies, REMOTE_ADDR.
     assert '"NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0"))' in settings
-    assert "NUM_PROXIES=0" in ejemplo
+    assert "NUM_PROXIES=0" in ejemplo and "X-Real-IP" in ejemplo
     # Los recursos sin --protegido son públicos, y lo dicen en su vista.
     assert main(["nuevo", "recurso", "cliente", "nombre"]) == 0
     vista = leer(proyecto / "clientes/views.py")
@@ -331,8 +331,9 @@ def test_login_y_protegido_funcionan(proyecto):
         resultado = manage(proyecto, *argumentos)
         assert resultado.returncode == 0, f"manage.py {' '.join(argumentos)}\n{resultado.stdout}\n{resultado.stderr}"
         if argumentos[0] == "test":
-            # 7 del login (con el límite de registros) y 6 del recurso protegido (los 5 de siempre + sin login).
-            assert "Ran 13 tests" in resultado.stderr
+            # 9 del login (con el límite de registros, también detrás de Railway) y 6 del recurso
+            # protegido (los 5 de siempre + sin login).
+            assert "Ran 15 tests" in resultado.stderr
     # Swagger tiene el botón Authorize para el token.
     assert "bearerFormat: JWT" in leer(proyecto / "schema.yml")
 

@@ -710,6 +710,7 @@ LOGIN = Pieza(
     lectura=(
         ('@@plural@@/serializers.py', 'qué datos pide el registro y cómo se valida la clave'),
         ('@@plural@@/views.py', 'registrarse (/api/registro/) y el usuario actual (/api/yo/)'),
+        ('@@plural@@/limites.py', 'límites por IP (10 registros por hora): la IP real, también detrás de Railway (X-Real-IP)'),
         ('@@plural@@/urls.py', 'las rutas, incluidas las del token (/api/token/)'),
         ('http/login.http', 'peticiones para registrarse, pedir el token y usarlo'),
         ('@@plural@@/tests.py', 'los tests del login'),

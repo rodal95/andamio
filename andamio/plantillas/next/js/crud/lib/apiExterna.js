@@ -92,12 +92,11 @@ export async function pedirALaApi(request, ruta = rutaEnLaApi(request)) {
   if (tipo) cabeceras.set('Content-Type', tipo);
   const token = tokenDeLaCookie(request);
   if (token) cabeceras.set('Authorization', `Bearer ${token}`);
-  // La IP de quien pide, para los límites de la API (registro; en la API, NUM_PROXIES=1): la
-  // última de X-Forwarded-For, que es la que agrega el proxy de delante (Railway). Las de antes
-  // las puede inventar cualquiera. Sin proxy delante, Next.js pone la de la conexión (si el
-  // pedido no trae el encabezado).
-  const ip = (request.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim();
-  if (ip) cabeceras.set('X-Forwarded-For', ip);
+  // La IP de quien pide, para los límites de la API (registro; en la API, NUM_PROXIES=1):
+  // X-Real-IP, que el proxy de Railway pisa con la IP real. X-Forwarded-For no se reenvía:
+  // Railway lo pasa tal como lo manda quien pide, así que se puede inventar.
+  const ip = request.headers.get('x-real-ip')?.trim();
+  if (ip) cabeceras.set('X-Real-IP', ip);
   let respuesta;
   try {
     respuesta = await fetch(`${API_URL}${ruta}`, {

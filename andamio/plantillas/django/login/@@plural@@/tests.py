@@ -1,9 +1,12 @@
 """Tests del login con JWT. Ejecutalos con: python manage.py test @@plural@@"""
 
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIRequestFactory, APITestCase
+
+from .limites import ip_real
 
 USUARIO = {"username": "ana", "email": "ana@ejemplo.com", "password": "una-clave-larga-123"}
 
@@ -65,3 +68,40 @@ class LoginTest(APITestCase):
         self.assertEqual(otra_ip.status_code, status.HTTP_201_CREATED)
         falsa = self.client.post("/api/registro/", {**USUARIO, "username": "caro"}, format="json", HTTP_X_FORWARDED_FOR="1.2.3.4")
         self.assertEqual(falsa.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        # Sin proxies delante (NUM_PROXIES=0), X-Real-IP tampoco cuenta: la puede mandar cualquiera.
+        falsa = self.client.post("/api/registro/", {**USUARIO, "username": "dani"}, format="json", HTTP_X_REAL_IP="1.2.3.4")
+        self.assertEqual(falsa.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def _con_proxy(self):
+        # Como en Railway: un proxy delante (NUM_PROXIES=1).
+        return self.settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 1})
+
+    def test_registro_detras_de_railway_cuenta_por_x_real_ip(self):
+        # El proxy de Railway reenvía X-Forwarded-For tal como lo manda quien pide (se puede
+        # inventar uno distinto en cada pedido) y pisa X-Real-IP con la IP real.
+        with self._con_proxy():
+            for numero in range(10):
+                respuesta = self.client.post(
+                    "/api/registro/", {**USUARIO, "username": f"ana{numero}"}, format="json",
+                    HTTP_X_FORWARDED_FOR=f"5.5.5.{numero}", HTTP_X_REAL_IP="200.1.1.1",
+                )
+                self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+            falsa = self.client.post(
+                "/api/registro/", {**USUARIO, "username": "otra"}, format="json",
+                HTTP_X_FORWARDED_FOR="5.5.5.99", HTTP_X_REAL_IP="200.1.1.1",
+            )
+            self.assertEqual(falsa.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            # Otra IP real sí puede.
+            otra = self.client.post("/api/registro/", {**USUARIO, "username": "beto"}, format="json", HTTP_X_REAL_IP="200.1.1.2")
+            self.assertEqual(otra.status_code, status.HTTP_201_CREATED)
+
+    def test_ip_real_con_x_real_ip_invalida_usa_la_forma_de_drf(self):
+        pedido = APIRequestFactory().get("/", HTTP_X_REAL_IP="no-es-una-ip", HTTP_X_FORWARDED_FOR="7.7.7.7", REMOTE_ADDR="10.0.0.1")
+        with self._con_proxy():
+            self.assertEqual(ip_real(pedido), "7.7.7.7")  # X-Forwarded-For, con NUM_PROXIES=1
+            sin_nada = APIRequestFactory().get("/", REMOTE_ADDR="10.0.0.1")
+            self.assertEqual(ip_real(sin_nada), "10.0.0.1")
+            valida = APIRequestFactory().get("/", HTTP_X_REAL_IP=" 200.1.1.1 ", HTTP_X_FORWARDED_FOR="7.7.7.7")
+            self.assertEqual(ip_real(valida), "200.1.1.1")
+        # Sin proxies, ni X-Real-IP ni X-Forwarded-For: la de la conexión.
+        self.assertEqual(ip_real(pedido), "10.0.0.1")

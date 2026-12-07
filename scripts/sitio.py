@@ -1236,6 +1236,7 @@ DESCRIPCIONES = {
         ("*/apps.py", "Configuración de la app (el nombre que muestra el panel de administración)."),
         ("cuentas/serializers.py", "Datos de los usuarios: RegistroSerializer valida y encripta la contraseña; UsuarioSerializer muestra los datos públicos."),
         ("cuentas/views.py", "Registro de usuarios (POST /api/registro/) y el usuario del token (GET /api/yo/)."),
+        ("cuentas/limites.py", "Límites por IP (el de registros): la IP real sale de la conexión o, en Railway (NUM_PROXIES=1), de X-Real-IP."),
         ("cuentas/urls.py", "Rutas del login: /api/token/ y /api/token/refresh/ (SimpleJWT), /api/registro/ y /api/yo/."),
         ("cuentas/tests.py", "6 tests del login: registro, token, clave incorrecta, /api/yo/ con y sin token y refresco."),
         ("*/tests.py", "5 tests de la API: listar, crear, ver, modificar y eliminar. Se ejecutan con python manage.py test."),

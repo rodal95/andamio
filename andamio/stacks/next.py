@@ -412,8 +412,8 @@ def _pasos_login(sol: Solicitud) -> list[str]:
     pasos = [
         "# La API con el login (Django, FastAPI o Express, en su carpeta): python -m andamio nuevo login",
         "# Su dirección va en el .env de esta app: API_URL=http://localhost:8000/api",
-        "# Los pedidos le llegan desde el servidor de Next.js: en el .env de la API, NUM_PROXIES=1",
-        "# (así el límite de registros cuenta la IP de cada persona y no la del servidor).",
+        "# En Railway: NUM_PROXIES=1 en la API y API_URL por la red privada (http://<api>.railway.internal:<puerto>/api),",
+        "# así el límite de registros cuenta la IP de cada persona (X-Real-IP) y no la del servidor.",
         "npm run dev",
         "http://localhost:3000/ingresar",
         "# Para que una página pida ingresar:",
