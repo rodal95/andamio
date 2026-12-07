@@ -6,6 +6,7 @@ Todos los cambios importantes de andamio. El proyecto usa
 ## [Sin publicar]
 
 ### Agregado
+- `docs/estado.md` (versión, pruebas y pendientes) y `docs/decisiones.md` (D1 a D5) para retomar el proyecto.
 - Next.js: la lista del `crud` busca y pagina. Un buscador (`?search=`, espera 300 ms después de
   la última tecla) y páginas de a 20 (`?page=`, con Anterior y Siguiente), las dos en la
   dirección: al volver del detalle, o con Atrás, la lista queda como estaba. Sin registros dice
