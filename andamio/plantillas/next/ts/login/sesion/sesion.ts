@@ -2,16 +2,16 @@
 
 import { useSyncExternalStore } from 'react';
 import { authService, type Credenciales, type DatosRegistro, type Usuario } from '@/services/authService';
-import { @@importar_http@@ } from '@/services/http';
+@@importar_http@@
 
 // guía: La sesión: quién ingresó, compartido por toda la app. Se guarda acá, fuera de los
 // guía: componentes; cada componente que llama a useSesion() se vuelve a dibujar cuando cambia
 // guía: (como con un Context, pero sin tener que envolver la app en un Provider).
-// guía: Es del navegador ('use client'): el token está en localStorage, que el servidor no tiene.
+// guía: El token está en una cookie httpOnly: esto solo sabe quién ingresó (se lo pregunta a la API).
 
 interface Estado {
   usuario: Usuario | null;
-  // guía: true mientras se averigua, al abrir la app, si el token guardado sigue sirviendo.
+  // guía: true mientras se averigua, al abrir la página, si hay una sesión.
   cargando: boolean;
 }
 
@@ -19,7 +19,7 @@ interface Estado {
 // guía: ingresó (eso se averigua en el navegador).
 const EN_EL_SERVIDOR: Estado = { usuario: null, cargando: true };
 
-let estado: Estado = { usuario: null, cargando: leerToken() !== null };
+let estado: Estado = EN_EL_SERVIDOR;
 const avisos = new Set<() => void>();
 
 function cambiar(nuevo: Estado) {
@@ -34,15 +34,12 @@ function suscribirse(avisar: () => void) {
   };
 }
 
-// guía: Al abrir la app: si hay un token guardado, se pregunta a la API de quién es.
-if (estado.cargando) {
+// guía: Al abrir la página (en el navegador): se le pregunta a la API si hay una sesión.
+if (typeof window !== 'undefined') {
   authService
     .yo()
     .then((usuario) => cambiar({ usuario, cargando: false }))
-    .catch(() => {
-      authService.salir(); // venció o no es válido
-      cambiar({ usuario: null, cargando: false });
-    });
+    .catch(() => cambiar({ usuario: null, cargando: false }));
 }
 
 @@al_vencer@@
@@ -62,8 +59,8 @@ export async function registrarse(datos: DatosRegistro): Promise<void> {
   await ingresar({ username: datos.username, password: datos.password });
 }
 
-export function salir(): void {
-  authService.salir();
+export async function salir(): Promise<void> {
+  await authService.salir().catch(() => undefined); // si falla, igual se olvida quién ingresó
   cambiar({ usuario: null, cargando: false });
 }
 

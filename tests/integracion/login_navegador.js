@@ -1,6 +1,6 @@
 // Prueba en el navegador del login de React generado por andamio contra la API de Django
 // con nuevo login, y de las rutas protegidas (pagina y crud con --protegido).
-// La ejecuta tests/integracion/test_login_navegador.py: node login_navegador.js http://127.0.0.1:PUERTO
+// La ejecuta tests/integracion/test_login_navegador.py: node login_navegador.js http://127.0.0.1:PUERTO [cookie]
 const { chromium } = require('playwright');
 const ok = (c, m) => { if (!c) throw new Error('FALLÓ: ' + m); console.log('ok -', m); };
 let p;
@@ -10,6 +10,8 @@ const errores = [];
   p = await b.newPage();
   p.on('pageerror', (e) => errores.push(e.message));
   const base = process.argv[2];
+  // 'cookie': el login de Next.js (BFF), con el token en una cookie httpOnly.
+  const cookie = process.argv[3] === 'cookie';
   const menu = p.locator('nav');
 
   // Una página protegida, sin haber ingresado: lleva a /ingresar.
@@ -76,10 +78,20 @@ const errores = [];
   ok(true, 'ingresar vuelve a la página protegida de la que venía');
 
   // Un token vencido (o inválido): al abrir la app, la sesión se cierra.
-  await p.evaluate(() => localStorage.setItem('token', 'vencido'));
-  await p.goto(base + '/perfil');
-  await p.waitForURL(/\/ingresar(\?.*)?$/);
-  ok(await p.evaluate(() => localStorage.getItem('token')) === null, 'un token vencido cierra la sesión y lleva a /ingresar');
+  if (cookie) {
+    // Next.js (BFF): el token está en una cookie httpOnly; la página no lo ve ni lo guarda.
+    const sesion = (await p.context().cookies()).find((c) => c.name === 'sesion');
+    const visibles = await p.evaluate(() => document.cookie + '|' + localStorage.getItem('token'));
+    await p.context().addCookies([{ name: 'sesion', value: 'vencido', url: base, httpOnly: true }]);
+    await p.goto(base + '/perfil');
+    await p.waitForURL(/\/ingresar(\?.*)?$/);
+    ok(sesion?.httpOnly && !visibles.includes('sesion=') && visibles.endsWith('|null'), 'el token va en una cookie httpOnly; vencido, cierra la sesión y lleva a /ingresar');
+  } else {
+    await p.evaluate(() => localStorage.setItem('token', 'vencido'));
+    await p.goto(base + '/perfil');
+    await p.waitForURL(/\/ingresar(\?.*)?$/);
+    ok(await p.evaluate(() => localStorage.getItem('token')) === null, 'un token vencido cierra la sesión y lleva a /ingresar');
+  }
 
   ok(errores.length === 0, 'sin errores de JavaScript: ' + errores.join(' | '));
   await b.close();

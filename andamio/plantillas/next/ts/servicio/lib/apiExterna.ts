@@ -1,0 +1,104 @@
+// guía: El puente con la API (Django, FastAPI o Express): lo usan las rutas de app/api/.
+/**
+ * La API está en otro servidor (API_URL en el .env). Las páginas no le hablan directo: le
+ * hablan a /api/ de esta app, y el servidor de Next.js reenvía cada pedido a la API. Así:
+ * - el token del login queda en una cookie httpOnly, que el JavaScript de la página no puede
+ *   leer, y acá se convierte en el encabezado Authorization: Bearer <token>;
+ * - la API no necesita CORS (los pedidos le llegan desde el servidor, no del navegador).
+ */
+
+// Solo del servidor (no empieza con NEXT_PUBLIC_): el navegador no la ve ni la necesita.
+const API_URL = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? '@@api_por_defecto@@').replace(/\/+$/, '');
+
+/** El nombre de la cookie con el token de acceso. */
+export const COOKIE = 'sesion';
+
+// Lo que dura el token de acceso de la API (60 minutos): la cookie dura lo mismo.
+const DURACION = 60 * 60;
+
+/**
+ * El Set-Cookie de la sesión. HttpOnly: el JavaScript de la página no la ve. SameSite=Lax: no
+ * viaja en los pedidos que arma otro sitio (protege de CSRF). Secure (con https): solo viaja cifrada.
+ */
+export function cookieDeSesion(token: string, request: Request): string {
+  const segura = esHttps(request) ? '; Secure' : '';
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${DURACION}${segura}`;
+}
+
+/** El Set-Cookie que borra la cookie de la sesión (salir). */
+export function cookieBorrada(): string {
+  return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+/** Si la página se abrió con https (detrás de un proxy, como Railway, lo dice X-Forwarded-Proto). */
+function esHttps(request: Request): boolean {
+  return (request.headers.get('x-forwarded-proto') ?? new URL(request.url).protocol.replace(':', '')) === 'https';
+}
+
+function tokenDeLaCookie(request: Request): string | undefined {
+  // Las cookies llegan juntas: "sesion=eyJ...; otra=1".
+  for (const cookie of (request.headers.get('cookie') ?? '').split(';')) {
+    const [nombre, ...valor] = cookie.trim().split('=');
+    if (nombre === COOKIE && valor.length) return valor.join('=');
+  }
+  return undefined;
+}
+
+/** La ruta en la API: /api/productos/3 -> /productos/3/ (con barra al final, como las de andamio). */
+function rutaEnLaApi(request: Request): string {
+  const url = new URL(request.url);
+  const ruta = url.pathname.replace(/^\/api/, '').replace(/\/?$/, '/');
+  return ruta + url.search;
+}
+
+/** Si el pedido viene de otro sitio (un formulario o un script de otra página): no se reenvía. */
+function deOtroSitio(request: Request): boolean {
+  const origen = request.headers.get('origin');
+  // El host con el que se abrió la página (detrás de un proxy, X-Forwarded-Host).
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
+  if (origen === null) return false; // el navegador no lo manda en los pedidos de la misma página
+  try {
+    return new URL(origen).host !== host;
+  } catch {
+    return true; // "null" (una página sin dirección, como un archivo): de otro sitio
+  }
+}
+
+/**
+ * Reenvía el pedido a la API (la misma ruta, sin /api) con el token de la cookie, y devuelve
+ * su respuesta tal cual (el estado y el JSON: 200, 201, 400 con los errores, 401, 404...).
+ */
+export async function pedirALaApi(request: Request, ruta: string = rutaEnLaApi(request)): Promise<Response> {
+  if (!['GET', 'HEAD'].includes(request.method) && deOtroSitio(request)) {
+    return Response.json({ detail: 'Pedido de otro sitio: no se acepta.' }, { status: 403 });
+  }
+  const cabeceras = new Headers({ Accept: 'application/json' });
+  const tipo = request.headers.get('content-type');
+  if (tipo) cabeceras.set('Content-Type', tipo);
+  const token = tokenDeLaCookie(request);
+  if (token) cabeceras.set('Authorization', `Bearer ${token}`);
+  // La IP de quien pide, para los límites de la API (registro; en la API, NUM_PROXIES=1): la
+  // última de X-Forwarded-For, que es la que agrega el proxy de delante (Railway). Las de antes
+  // las puede inventar cualquiera. Sin proxy delante, Next.js pone la de la conexión (si el
+  // pedido no trae el encabezado).
+  const ip = (request.headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim();
+  if (ip) cabeceras.set('X-Forwarded-For', ip);
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(`${API_URL}${ruta}`, {
+      method: request.method,
+      headers: cabeceras,
+      body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text(),
+      cache: 'no-store',
+      redirect: 'manual',
+    });
+  } catch {
+    // guía: El detalle técnico (la dirección) va al log del servidor, no a la página.
+    console.error(`No se pudo conectar con la API (${API_URL}${ruta}). ¿Está en marcha?`);
+    return Response.json({ detail: 'No se pudo conectar con la API. Probá de nuevo en un rato.' }, { status: 502 });
+  }
+  // 204 (eliminar) no lleva contenido.
+  const cuerpo = [204, 304].includes(respuesta.status) ? null : await respuesta.arrayBuffer();
+  const respuestaTipo = respuesta.headers.get('content-type');
+  return new Response(cuerpo, { status: respuesta.status, headers: respuestaTipo ? { 'Content-Type': respuestaTipo } : {} });
+}

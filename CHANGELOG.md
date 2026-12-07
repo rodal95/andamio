@@ -122,6 +122,17 @@ Todos los cambios importantes de andamio. El proyecto usa
   En TypeScript, los campos `decimal` son `number | string`.
 
 ### Corregido
+- Next.js: el login guardaba el token en `localStorage`, donde cualquier script que se colara
+  en la página lo podía leer. Ahora es un BFF, como el de Next.js full stack: las páginas le
+  piden a `/api/` de la misma app; `app/api/token` le pide el token a la API y lo deja en una
+  cookie httpOnly (`SameSite=Lax`, `Secure` con https), y `app/api/[...ruta]` (con
+  `lib/apiExterna`) reenvía cada pedido a la API con `Authorization: Bearer` (no reenvía los
+  POST, PUT, PATCH y DELETE que vienen de otro sitio, y a la API le pasa como IP solo el último
+  valor de `X-Forwarded-For`, el que agrega el proxy de delante). La dirección de
+  la API pasa a `API_URL` en el `.env`, solo del servidor (sigue leyendo `NEXT_PUBLIC_API_URL`
+  si está), y la API ya no necesita CORS para la web. `servicio` y `crud` traen el puente junto
+  con `services/http`. En un proyecto anterior, `crud` y `servicio` siguen usando su `http` (sin
+  el puente) y `nuevo login` explica que hay que borrarlo para generar el nuevo.
 - Django (API): `/api/registro/` no tenía límite: un programa podía crear miles de cuentas.
   Ahora acepta 10 por hora desde la misma IP (después, 429 con un mensaje en español). La IP
   es la de la conexión; `X-Forwarded-For` solo cuenta si `NUM_PROXIES` (nuevo en el `.env`)

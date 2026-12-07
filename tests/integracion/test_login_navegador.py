@@ -7,6 +7,7 @@ Necesita Django, Node y Playwright: --lento.
 import contextlib
 import functools
 import http.server
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -36,7 +37,12 @@ def _next_en_marcha(web: Path, puerto: int, entorno: dict | None = None):
     """next build y next start en el puerto."""
     ejecutar([NPM, "run", "build"], web, env={"NEXT_TELEMETRY_DISABLED": "1", **(entorno or {})})
     servidor = subprocess.Popen(
-        [NODE, "node_modules/next/dist/bin/next", "start", "-p", str(puerto), "-H", "127.0.0.1"], cwd=web, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        [NODE, "node_modules/next/dist/bin/next", "start", "-p", str(puerto), "-H", "127.0.0.1"],
+        cwd=web,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        # API_URL la lee el servidor al atender cada pedido (el puente de next), no al compilar.
+        env={**os.environ, **(entorno or {})},
     )
     try:
         from .test_next import _esperar
@@ -53,7 +59,7 @@ def _web_en_marcha(web: Path, frontend: str, puerto: int, url_api: str):
     """Compila la web (Vite o Next.js) con la dirección de la API y la sirve en el puerto."""
     npm_install(web)
     if frontend == "next":
-        with _next_en_marcha(web, puerto, {"NEXT_PUBLIC_API_URL": url_api}):
+        with _next_en_marcha(web, puerto, {"API_URL": url_api}):
             yield
         return
     ejecutar([NPX, "vite", "build", "--logLevel", "error"], web, env={"VITE_API_URL": url_api})
@@ -93,7 +99,8 @@ def test_login_en_el_navegador(variante, backend, en_carpeta, monkeypatch):
         assert main(["nuevo", "pagina", "Perfil", "--protegido"]) == 0
         assert main(["nuevo", "crud", "pedido", "cliente:str", "total:decimal", "--protegido"]) == 0
         with _web_en_marcha(web, "next" if variante.startswith("next") else "vite", puerto_web, url_api):
-            resultado = ejecutar(["node", str(SCRIPT), origen], web, env={"NO_PROXY": "127.0.0.1,localhost"})
+            modo = ["cookie"] if variante.startswith("next") else []  # Next.js: el token en una cookie httpOnly (BFF)
+            resultado = ejecutar(["node", str(SCRIPT), origen, *modo], web, env={"NO_PROXY": "127.0.0.1,localhost"})
         assert resultado.stdout.count("ok - ") == 11, resultado.stdout
 
 

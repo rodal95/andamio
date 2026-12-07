@@ -26,8 +26,10 @@ python -m andamio nuevo crud producto nombre:str precio:decimal stock:int
 
 `pagina` y `crud` agregan su enlace en el menú (`app/layout`). Con Next.js no hace falta
 registrar rutas: cada carpeta de `app/` con un `page` es una dirección. El servicio y el
-CRUD usan la API definida en `NEXT_PUBLIC_API_URL` (archivo `.env`), con los mismos
-campos que el recurso de la API.
+CRUD le piden a `/api/` de esta app, y `app/api/[...ruta]` reenvía cada pedido a la API
+definida en `API_URL` (archivo `.env`), con los mismos campos que el recurso de la API. Así el
+token del login (`nuevo login`) queda en una cookie httpOnly que el JavaScript de la página no
+puede leer, y la API no necesita CORS.
 
 ## Estructura
 

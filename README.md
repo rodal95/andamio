@@ -80,7 +80,9 @@ piden el token (`Authorization: Bearer <token>`). Las listas vienen por páginas
 registro tiene un límite por IP. Del lado de React, `nuevo login` arma
 ingresar, crear una cuenta y la sesión (`useSesion()`), y `nuevo pagina Perfil --protegido`
 hace que una página pida ingresar; lo mismo en Vue, Next.js, HTML + JS y React Native (`nuevo
-pantalla perfil --protegido`, con el token guardado cifrado). FastAPI y Express también tienen `nuevo login`,
+pantalla perfil --protegido`, con el token guardado cifrado). En Next.js el token no llega a la
+página: las páginas le piden a `/api/` de la misma app, que deja el token en una cookie httpOnly
+y reenvía cada pedido a la API (`app/api/[...ruta]`, con la dirección en `API_URL` del `.env`). FastAPI y Express también tienen `nuevo login`,
 con las mismas rutas: el login de cada frontend funciona igual con las tres.
 
 **Django con plantillas (`django-web`):** la otra forma de usar Django, sin frontend aparte:
