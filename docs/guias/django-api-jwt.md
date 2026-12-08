@@ -25,7 +25,8 @@ El proyecto ya trae la configuración para funcionar como API REST
 |---|---|
 | `rest_framework`, `django_filters`, `corsheaders`, `drf_spectacular` en `THIRD_PARTY_APPS` | La API, los filtros, CORS y Swagger. |
 | `LOCAL_APPS` | Tus apps: andamio agrega cada recurso acá. |
-| `REST_FRAMEWORK` | Filtros, búsqueda y orden por defecto; listas sin paginar; decimales como número. |
+| `REST_FRAMEWORK` | La API pide login por defecto (lo público lo dice en su vista); filtros, búsqueda y orden; listas por páginas de a 20 (`config/paginacion.py`); decimales como texto (`"10.50"`). |
+| `NUM_PROXIES` (del `.env`) | Cuántos proxies hay delante de la API (0 en tu PC, 1 en Railway): con 1 la IP real sale de `X-Real-IP`. Sirve para el límite de registros. Si el Next.js con login le pide a la API, que sea por la red privada de Railway. |
 | `CORS_ALLOWED_ORIGINS` (del `.env`) | Qué páginas web pueden usar la API (React, Vue, la web HTML, Next.js, Expo). |
 | `SECRET_KEY`, `DEBUG`, `DATABASE_URL` (del `.env`) | Lo que cambia entre tu PC y un servidor. |
 
@@ -114,8 +115,9 @@ python manage.py createsuperuser       (para entrar a /admin/)
 El resultado:
 
 ```
-GET    /api/productos/          lista (un array JSON)
-POST   /api/productos/          crea          {"nombre": "Yerba", "precio": 1500, "stock": 10}
+GET    /api/productos/          lista, de a 20: {"count": 57, "next": "...?page=2", "previous": null, "results": [...]}
+GET    /api/productos/?page=2   la página siguiente (?page_size=50 para pedir más, hasta 100)
+POST   /api/productos/          crea          {"nombre": "Yerba", "precio": "1500.00", "stock": 10}
 GET    /api/productos/1/        ve uno
 PUT    /api/productos/1/        reemplaza     PATCH  /api/productos/1/   modifica algunos campos
 DELETE /api/productos/1/        elimina (204)
@@ -161,7 +163,12 @@ pip install -r requirements.txt
   | `POST /api/token/verify/` | `{"token"}` → 200 si es válido. |
   | `GET /api/yo/` | El usuario dueño del token (sin token: 401). |
 
-- 6 tests en `cuentas/tests.py`.
+- Un límite en `/api/registro/`: 10 cuentas por hora desde la misma IP (después, **429** con un
+  mensaje en español). La IP es la de quien se conecta (`NUM_PROXIES=0`); en Railway
+  (`NUM_PROXIES=1`), la de `X-Real-IP`, que el proxy pisa con la real. `X-Forwarded-For` no se
+  usa para eso: Railway lo reenvía tal como lo manda quien pide. Para otro límite por IP, heredá
+  de `LimitePorIP` (en `cuentas/limites.py`).
+- 9 tests en `cuentas/tests.py`.
 
 **Cómo funciona:** el usuario manda usuario y contraseña a `/api/token/` y recibe
 dos tokens. El de **acceso** (`access`, dura 60 minutos) se manda en cada pedido:
@@ -191,9 +198,11 @@ class PedidoViewSet(viewsets.ModelViewSet):
 ```
 
 y sus tests entran con un usuario (`force_authenticate`), más uno que comprueba que
-sin login no se puede crear. Para que **todo** pida login, incluso leer, cambiá a
-`IsAuthenticated`. Para proteger un recurso que ya existe, agregá esas dos líneas a
-mano.
+sin login no se puede crear. Para que **todo** pida login, incluso leer, borrá la línea
+`permission_classes`: la API pide login por defecto (`IsAuthenticated` en `config/settings.py`).
+
+Sin `--protegido`, el recurso es **público** y lo dice en su vista:
+`permission_classes = [AllowAny]`. Para proteger un recurso que ya existe, cambiá esa línea.
 
 ## 5. Probarlo
 

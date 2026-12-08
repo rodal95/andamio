@@ -76,7 +76,8 @@ def test_servicio_solo_con_esas_funciones(en_carpeta, monkeypatch, stack, extra,
     raiz = _proyecto(en_carpeta, monkeypatch, stack, *extra)
     assert main(["nuevo", "servicio", "contacto", "nombre:str", "email:email", "--solo", "crear,listar"]) == 0
     texto = (raiz / archivo).read_text(encoding="utf-8")
-    assert _funciones(texto) == ["listar", "crear"]
+    # En Next.js, buscar (una página de la lista, para el crud) va con listar.
+    assert _funciones(texto) == (["listar", "buscar", "crear"] if stack == "next" else ["listar", "crear"])
     assert "obtener" not in texto.split(" = {")[-1]  # ni la función ni su comentario
     assert "// Solo listar, crear (--solo listar,crear)" in texto
     # El historial lo recuerda (andamio mapa lo muestra).

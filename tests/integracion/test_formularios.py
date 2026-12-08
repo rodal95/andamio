@@ -49,7 +49,6 @@ def test_pagina_con_form_usa_los_campos_del_servicio(en_carpeta, monkeypatch):
     [
         ("react", [], "src/services/http.ts"),
         ("react", ["--js"], "src/services/http.js"),
-        ("next", [], "services/http.ts"),
         ("vue", [], "src/services/http.js"),
         ("react-native", [], "services/http.ts"),
     ],
@@ -60,3 +59,15 @@ def test_sin_api_el_error_dice_que_no_se_pudo_conectar(en_carpeta, monkeypatch, 
     texto = (raiz / archivo).read_text(encoding="utf-8")
     assert "No se pudo conectar con la API (${API_URL}). ¿Está en marcha?" in texto
     assert "} catch {" in texto
+
+
+def test_next_sin_api_el_error_dice_que_no_se_pudo_conectar(en_carpeta, monkeypatch):
+    """Next.js: la página le pide al puente (/api/); el que no llega a la API es el servidor."""
+    raiz = _proyecto(en_carpeta, monkeypatch, "next")
+    assert main(["nuevo", "servicio", "producto", "nombre:str"]) == 0
+    http = (raiz / "services/http.ts").read_text(encoding="utf-8")
+    assert "No se pudo conectar con el servidor. ¿Está en marcha?" in http and "} catch {" in http
+    puente = (raiz / "lib/apiExterna.ts").read_text(encoding="utf-8")
+    # A la página, un mensaje amigable (502); la dirección de la API, solo al log del servidor.
+    assert "No se pudo conectar con la API. Probá de nuevo en un rato." in puente and "status: 502" in puente
+    assert "console.error(`No se pudo conectar con la API (${API_URL}${ruta})" in puente

@@ -303,7 +303,7 @@ export default function PruebaUso() {
       <Tarjeta>
         <Text>{valor}</Text>
         {productos.map((p) => (
-          <Text key={p.id}>{p.precio.toFixed(2)}</Text>
+          <Text key={p.id}>{Number(p.precio).toFixed(2)}</Text>
         ))}
       </Tarjeta>
     </View>

@@ -22,7 +22,32 @@ from andamio.nucleo.nombres import Nombre, pluralizar
 from andamio.stacks import _js, express
 from andamio.stacks.base import Insercion, Pieza, Solicitud, Stack
 
-_MARCADORES = {**_js.MARCADORES_EXTENSION, "api_por_defecto": "dirección de la API si no hay NEXT_PUBLIC_API_URL"}
+_MARCADORES = {**_js.MARCADORES_EXTENSION, "api_por_defecto": "dirección de la API si no hay API_URL en el .env (lib/apiExterna)"}
+
+# El puente con la API (BFF): las páginas piden a /api/ de esta app y app/api/[...ruta] lo
+# reenvía a la API (Django, FastAPI o Express) con el token de la cookie httpOnly del login.
+# Lo traen servicio, crud y login junto con services/http (si todavía no está).
+_PUENTE = frozenset(f"{ruta}.{ext}" for ruta in ("app/api/[...ruta]/route", "lib/apiExterna") for ext in ("ts", "js"))
+_HTTP = frozenset({"services/http.ts", "services/http.js"})
+# Una página de una lista con búsqueda (buscar() de los servicios): la traen servicio y crud.
+_PAGINAS = frozenset({"services/paginas.ts", "services/paginas.js"})
+
+
+def _http_anterior(raiz: Path) -> bool:
+    """Si el proyecto tiene un services/http de antes del puente: le pide directo a la API y
+    guarda el token en localStorage."""
+    for ext in ("ts", "js"):
+        try:
+            texto = (raiz / "services" / f"http.{ext}").read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            continue
+        return "localStorage" in texto or "NEXT_PUBLIC_API_URL" in texto
+    return False
+
+
+def _puente_a_omitir(sol: Solicitud) -> frozenset[str]:
+    """Pieza.omitir: con un services/http anterior (que no pasa por /api/), el puente no sirve."""
+    return _PUENTE if _http_anterior(sol.raiz) else frozenset()
 
 # Carpetas de app/ que no pueden ser una página: api es la de la API (Route Handlers).
 _RUTAS_RESERVADAS = {"api": "app/api es la carpeta de la API (Route Handlers)"}
@@ -89,8 +114,27 @@ def _contexto_pagina(sol: Solicitud) -> dict[str, str]:
     return {"lectura_protegido": _lectura_protegido(sol, f"app/{sol.nombre.kebab}")}
 
 
+def _validar_servicio_con_buscar(sol: Solicitud) -> None:
+    """La lista del crud usa buscar() (búsqueda y páginas): un servicio generado antes no lo tiene."""
+    ext = _js.MARCADORES_VARIANTE[sol.variante or "ts"]["ext"]
+    archivo = sol.raiz / "services" / f"{sol.nombre.camel}Service.{ext}"
+    try:
+        texto = archivo.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError):
+        return  # no existe: el crud lo crea con buscar()
+    if "  buscar: " not in texto:
+        raise AndamioError(
+            f"Tu services/{archivo.name} es de una versión anterior: no tiene buscar(), que usa la lista del crud "
+            "(búsqueda y páginas).",
+            f"Agregale esta línea en {sol.nombre.camel}Service (y el import de pedirPagina, de services/paginas): "
+            f"buscar: (busqueda = '', pagina = 1) => pedirPagina(RUTA, busqueda, pagina), "
+            "o borralo y generá el crud de nuevo.",
+        )
+
+
 def _contexto_crud(sol: Solicitud) -> dict[str, str]:
     _validar_protegido(sol)
+    _validar_servicio_con_buscar(sol)
     # contexto_crud es el de React (con <RutaProtegida> en las rutas de App): acá se protege
     # con un layout, así que se calcula sin --protegido.
     contexto = _js.contexto_crud(dataclasses.replace(sol, opciones={**sol.opciones, "protegido": False}))
@@ -101,11 +145,12 @@ def _contexto_crud(sol: Solicitud) -> dict[str, str]:
 _MARCADOR_LECTURA = {"lectura_protegido": "con --protegido: el layout que pide ingresar, para el orden de lectura (vacío si no)"}
 
 
-def _layouts_a_omitir(*rutas: str):
-    """Pieza.omitir: los layout.* de --protegido, si no se pidió."""
+def _layouts_a_omitir(*rutas: str, otros=None):
+    """Pieza.omitir: los layout.* de --protegido, si no se pidió (y los de `otros`, si hay)."""
 
     def omitir(sol: Solicitud) -> frozenset[str]:
-        return frozenset() if _protegido(sol) else frozenset(f"{r}/layout.{x}" for r in rutas for x in ("tsx", "jsx"))
+        extra = otros(sol) if otros else frozenset()
+        return extra if _protegido(sol) else extra | frozenset(f"{r}/layout.{x}" for r in rutas for x in ("tsx", "jsx"))
 
     return omitir
 
@@ -193,7 +238,8 @@ SERVICIO = Pieza(
     clave="servicio",
     lectura=(
         ('services/@@nombreCamel@@Service.@@ext@@', 'las funciones para usar /api/@@plural@@/'),
-        ('services/http.@@ext@@', 'lo común a todas las llamadas: dirección de la API y errores'),
+        ('services/http.@@ext@@', 'lo común a todas las llamadas: van a /api/ de esta app, y los errores'),
+        ('app/api/[...ruta]/route.@@ext@@', 'el puente: reenvía cada pedido a la API (API_URL en el .env)'),
     ),
     titulo="Servicio",
     descripcion="funciones para usar un recurso de la API (Django, FastAPI o Express)",
@@ -204,7 +250,8 @@ SERVICIO = Pieza(
     contexto=_js.contexto_servicio,
     marcadores={**_js.MARCADORES_SERVICIO, **_MARCADORES},
     existe_si=("services/@@nombreCamel@@Service.@@ext@@",),
-    si_no_existe=frozenset({"services/http.ts", "services/http.js"}),
+    si_no_existe=_HTTP | _PUENTE | _PAGINAS,
+    omitir=_puente_a_omitir,
     **_js.OPCION_SOLO,
     siguiente_paso=[
         "# Usalo en un componente que empiece con 'use client':",
@@ -217,7 +264,8 @@ CRUD = Pieza(
     clave="crud",
     lectura=(
         ('services/@@nombreCamel@@Service.@@ext@@', 'cómo se habla con la API (/api/@@plural@@/)'),
-        ('app/@@pluralKebab@@/page.@@extx@@', 'la lista (/@@pluralKebab@@)'),
+        ('app/@@pluralKebab@@/page.@@extx@@', 'la lista (/@@pluralKebab@@): búsqueda y páginas en la dirección (?search=, ?page=)'),
+        ('services/paginas.@@ext@@', 'buscar() pide una página de la lista (de a 20), con Django o con las otras APIs'),
         ('components/@@Nombre@@Detalle/@@Nombre@@Detalle.@@extx@@', 'muestra uno y avisa con onEditar / onEliminar'),
         ('app/@@pluralKebab@@/[id]/page.@@extx@@', 'la página del detalle (con eliminar)'),
         ('app/@@pluralKebab@@/@@Nombre@@Formulario.@@extx@@', 'el formulario, que usan nuevo y editar'),
@@ -234,8 +282,9 @@ CRUD = Pieza(
     validar_nombre=_validar_crud,
     marcadores={**_js.MARCADORES_CRUD, **_MARCADORES, **_MARCADOR_LECTURA},
     existe_si=("app/@@pluralKebab@@", "components/@@Nombre@@Detalle"),
-    omitir=_layouts_a_omitir("app/@@pluralKebab@@/nuevo", "app/@@pluralKebab@@/[id]/editar"),
-    si_no_existe=frozenset(
+    omitir=_layouts_a_omitir("app/@@pluralKebab@@/nuevo", "app/@@pluralKebab@@/[id]/editar", otros=_puente_a_omitir),
+    si_no_existe=_PUENTE
+    | frozenset(
         {
             "services/http.ts",
             "services/http.js",
@@ -244,7 +293,8 @@ CRUD = Pieza(
             "hooks/useConsulta.ts",
             "hooks/useConsulta.js",
         }
-    ),
+    )
+    | _PAGINAS,
     inserciones=(_enlace('<Link href="/@@pluralKebab@@">@@titulo@@</Link>'), _export("@@Nombre@@Detalle")),
     siguiente_paso=[
         "npm run dev",
@@ -271,7 +321,7 @@ def _http_del_proyecto(sol: Solicitud) -> str:
     try:
         return (sol.raiz / "services" / f"http.{ext}").read_text(encoding="utf-8-sig")
     except FileNotFoundError:
-        return "leerToken alVencerLaSesion"
+        return "alVencerLaSesion"
     except (OSError, UnicodeDecodeError):
         return ""
 
@@ -291,16 +341,20 @@ def _validar_obligatorio(sol: Solicitud) -> None:
         )
 
 
-def _contexto_login(sol: Solicitud) -> dict[str, str]:
+def _contexto_login(sol: Solicitud, fullstack: bool = False) -> dict[str, str]:
     if _obligatorio(sol):
         _validar_obligatorio(sol)
     http = _http_del_proyecto(sol)
     ext = _js.MARCADORES_VARIANTE[sol.variante or "ts"]["ext"]
-    if "leerToken" not in http:
+    # El login deja el token en una cookie httpOnly: las páginas tienen que pedir a /api/ de
+    # esta app (el puente), no directo a la API. En full stack la API ya es /api/.
+    if not fullstack and _http_anterior(sol.raiz):
         raise AndamioError(
-            f"Tu services/http.{ext} es de una versión anterior: no guarda ni manda el token del login.",
-            f"Agregale leerToken y el encabezado Authorization como en un proyecto nuevo ({consola.programa()} crear next prueba), "
-            "o borralo y generá el login de nuevo.",
+            f"Tu services/http.{ext} es de una versión anterior: le pide directo a la API y guarda el token en localStorage, "
+            "donde cualquier script de la página lo puede leer.",
+            f"Borralo y generá el login de nuevo: andamio crea el nuevo, que pasa por /api/ de esta app (app/api/[...ruta]) "
+            f"y deja el token en una cookie httpOnly. Tus servicios lo siguen usando igual (http.get, http.post...). "
+            f"Después, en el .env: API_URL=<la dirección de la API>. Para ver cómo queda: {consola.programa()} crear next prueba",
         )
     avisa = "alVencerLaSesion" in http
     registro = _con_registro(sol)
@@ -310,7 +364,7 @@ def _contexto_login(sol: Solicitud) -> dict[str, str]:
         else []
     )
     return {
-        "importar_http": "alVencerLaSesion, leerToken" if avisa else "leerToken",
+        "importar_http": "import { alVencerLaSesion } from '@/services/http';" if avisa else "",
         "al_vencer": "\n".join([*explicacion, "alVencerLaSesion(() => cambiar({ usuario: null, cargando: false }));", ""]) if avisa else "",
         "importar_link": "import Link from 'next/link';" if registro else "",
         "pie_ingresar": "\n".join(
@@ -357,6 +411,9 @@ def _registro_a_omitir(sol: Solicitud) -> frozenset[str]:
 def _pasos_login(sol: Solicitud) -> list[str]:
     pasos = [
         "# La API con el login (Django, FastAPI o Express, en su carpeta): python -m andamio nuevo login",
+        "# Su dirección va en el .env de esta app: API_URL=http://localhost:8000/api",
+        "# En Railway: NUM_PROXIES=1 en la API y API_URL por la red privada (http://<api>.railway.internal:<puerto>/api),",
+        "# así el límite de registros cuenta la IP de cada persona (X-Real-IP) y no la del servidor.",
         "npm run dev",
         "http://localhost:3000/ingresar",
         "# Para que una página pida ingresar:",
@@ -388,10 +445,12 @@ LOGIN = Pieza(
         ("app/ingresar/FormularioIngreso.@@extx@@", "el formulario para ingresar (del navegador)"),
         ("app/registro/FormularioRegistro.@@extx@@", "el formulario para crear una cuenta"),
         ("sesion/MenuSesion.@@extx@@", "Ingresar, o quién ingresó y Salir, en el menú"),
-        ("services/http.@@ext@@", "guarda el token y lo manda en cada pedido; un 401 cierra la sesión"),
+        ("app/api/token/route.@@ext@@", "ingresar: pide el token a la API y lo deja en una cookie httpOnly"),
+        ("lib/apiExterna.@@ext@@", "el puente: reenvía cada pedido a la API con el token de la cookie"),
+        ("services/http.@@ext@@", "pide a /api/ de esta app (la cookie viaja sola); un 401 cierra la sesión"),
     ),
     titulo="Login",
-    descripcion="ingresar y crear una cuenta con la API (token JWT), y páginas que piden ingresar (--protegido)",
+    descripcion="ingresar y crear una cuenta con la API (token JWT en una cookie httpOnly), y páginas que piden ingresar (--protegido)",
     ejemplo="",
     nombre_defecto="sesion",
     formas=("@@nombre@@/ (rutas /ingresar y /registro)",),
@@ -410,7 +469,7 @@ LOGIN = Pieza(
         "guardia_layout": "con --obligatorio: el Layout muestra /ingresar si nadie ingresó (useLoginObligatorio)",
     },
     existe_si=("sesion",),
-    si_no_existe=frozenset({"services/http.ts", "services/http.js"}),
+    si_no_existe=_HTTP | _PUENTE,
     omitir=_registro_a_omitir,
     inserciones=(
         Insercion(
@@ -602,11 +661,8 @@ def _validar_login_fullstack(raiz: Path, nombre: Nombre) -> None:
 
 
 def _contexto_login_fullstack(sol: Solicitud) -> dict[str, str]:
-    contexto = _contexto_login(sol)
-    avisa = "alVencerLaSesion" in _http_del_proyecto(sol)
     return {
-        **contexto,
-        "importar_http": "import { alVencerLaSesion } from '@/services/http';" if avisa else "",
+        **_contexto_login(sol, fullstack=True),
         "todas": "true" if _obligatorio(sol) else "false",
         "secret_key": secrets.token_urlsafe(48),
         "modelo_usuario": express.MODELO_USUARIO,
@@ -660,6 +716,8 @@ LOGIN_FULLSTACK = dataclasses.replace(
         ("http/login.http", "peticiones para registrarse, pedir el token y usarlo"),
     ),
     opciones=frozenset({"sin_registro", "obligatorio", "migrar"}),
+    # La API es la de este proyecto: no hace falta el puente a otra API.
+    omitir=lambda sol: _registro_a_omitir(sol) | _PUENTE,
     validar_nombre=_validar_login_fullstack,
     contexto=_contexto_login_fullstack,
     marcadores={
@@ -711,6 +769,7 @@ PAGINA_FULLSTACK = dataclasses.replace(PAGINA, inserciones=(*PAGINA.inserciones,
 
 CRUD_FULLSTACK = dataclasses.replace(
     CRUD,
+    omitir=_layouts_a_omitir("app/@@pluralKebab@@/nuevo", "app/@@pluralKebab@@/[id]/editar", otros=lambda sol: _PUENTE),
     siguiente_paso=_pasos_crud_fullstack,
     inserciones=(*CRUD.inserciones, _pagina_protegida("'/@@pluralKebab@@/nuevo',\n'/@@pluralKebab@@/[id]/editar',")),
 )
@@ -730,6 +789,8 @@ STACK_FULLSTACK = Stack(
         "servicio": dataclasses.replace(
             SERVICIO,
             descripcion="funciones para usar un recurso de la API de este proyecto",
+            omitir=lambda sol: _PUENTE,
+            lectura=SERVICIO.lectura[:2],
             siguiente_paso=SERVICIO.siguiente_paso[:2],
         ),
         "login": LOGIN_FULLSTACK,

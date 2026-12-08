@@ -227,13 +227,23 @@ def test_menu_interactivo(proyecto, respuestas, capsys):
 
 # --- Con FastAPI instalado -----------------------------------------------------
 
+# Los tests generados corren con los avisos como errores, para que un aviso del código que
+# genera andamio (algo deprecado) no pase de largo. Se ignora solo uno, que no es del código
+# generado: FastAPI 0.16x importa opentelemetry._logs, que opentelemetry 1.46 marcó como
+# deprecado. Es un aviso entre dos bibliotecas; el proyecto generado funciona igual. Va con el
+# texto del aviso: cualquier otro sigue siendo un error. (Los -W de pytest: el último gana.)
+AVISOS_COMO_ERROR = (
+    "-W", "error",
+    "-W", "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+)
+
 
 @pytest.mark.fastapi
 @requiere_fastapi
 def test_tests_generados(con_recursos):
     assert main(["nuevo", "recurso", "evento", "fecha:datetime", "lugar"]) == 0
     assert main(["nuevo", "recurso", "medicion", "valor:float"]) == 0
-    resultado = python(con_recursos, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-W", "error")
+    resultado = python(con_recursos, "-m", "pytest", "-q", "-p", "no:cacheprovider", *AVISOS_COMO_ERROR)
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
     assert "20 passed" in resultado.stdout
 
@@ -371,6 +381,6 @@ def test_tests_generados_con_login(proyecto):
     assert main(["nuevo", "login"]) == 0
     assert main(["nuevo", "recurso", "pedido", "cliente", "total:decimal", "--protegido"]) == 0
     assert main(["nuevo", "recurso", "nota", "texto"]) == 0
-    resultado = python(proyecto, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-W", "error")
+    resultado = python(proyecto, "-m", "pytest", "-q", "-p", "no:cacheprovider", *AVISOS_COMO_ERROR)
     assert resultado.returncode == 0, resultado.stdout + resultado.stderr
     assert "18 passed" in resultado.stdout

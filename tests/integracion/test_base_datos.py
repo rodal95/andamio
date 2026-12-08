@@ -1,6 +1,7 @@
 """andamio base: conectar la API a PostgreSQL, MySQL o SQLite (con Docker si se pide)."""
 
 import json
+from pathlib import Path
 
 import pytest
 from dotenv import dotenv_values
@@ -196,7 +197,9 @@ def test_prisma_con_una_conexion_cambiada_a_mano(en_carpeta, monkeypatch, capsys
     (raiz / "src/db.ts").write_text("export const prisma = crearMiConexion();\n", encoding="utf-8")
     assert main(["base", "postgres", "--url", "postgresql://u:c@localhost:5432/tienda"]) == 0
     salida = capsys.readouterr().out
-    assert "No se pudo modificar src/db.ts" in salida and "new PrismaPg({ connectionString: DATABASE_URL })" in salida
+    # La ruta sale con el separador del sistema, como en el resto de los mensajes (src\db.ts en Windows).
+    assert f"No se pudo modificar {Path('src/db.ts')}" in salida
+    assert "new PrismaPg({ connectionString: DATABASE_URL })" in salida
     assert leer(raiz / "src/db.ts") == "export const prisma = crearMiConexion();\n"
 
 

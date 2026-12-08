@@ -31,7 +31,8 @@ const nuevo = await productoService.crear({
   vence: '2026-12-01', publicado: '2026-11-19T10:00:00Z', contacto: 'ventas@ejemplo.com',
 });
 verificar(typeof nuevo.id === 'number', 'crear devuelve el id');
-verificar(nuevo.precio === 1500.5, 'el decimal llega como número');
+// Django lo manda como texto ("1500.50"); FastAPI y Express, como número.
+verificar(Number(nuevo.precio) === 1500.5, 'el decimal llega sin perder centavos');
 const lista = await productoService.listar();
 verificar(Array.isArray(lista) && lista.length === 1, 'listar devuelve un array');
 verificar((await productoService.obtener(nuevo.id)).nombre === 'Yerba', 'obtener');

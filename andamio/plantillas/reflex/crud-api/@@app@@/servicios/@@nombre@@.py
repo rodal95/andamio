@@ -11,7 +11,9 @@ RUTA = "/@@plural@@/"
 
 
 async def listar() -> list[dict]:
-    return await pedir("GET", RUTA)
+    datos = await pedir("GET", RUTA)
+    # La API de Django manda la lista por páginas ({"count", "results"}, de a 20); FastAPI y Express, entera.
+    return datos["results"] if isinstance(datos, dict) else datos
 
 
 async def obtener(id_@@nombre@@: int) -> dict:

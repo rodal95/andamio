@@ -16,6 +16,14 @@ Todos los cambios importantes de andamio. El proyecto usa
   (`@prisma/adapter-pg`, `@prisma/adapter-mariadb` o el de SQLite) y prepara una base aparte
   para los tests (`TEST_DATABASE_URL`), y avisa si las migraciones son de otro motor.
 - Express y Next.js full stack: los tests usan `TEST_DATABASE_URL` si está (si no, `test.db`).
+- `docs/estado.md` (versión, pruebas y pendientes) y `docs/decisiones.md` (D1 a D5) para retomar el proyecto.
+- Next.js: la lista del `crud` busca y pagina. Un buscador (`?search=`, espera 300 ms después de
+  la última tecla) y páginas de a 20 (`?page=`, con Anterior y Siguiente), las dos en la
+  dirección: al volver del detalle, o con Atrás, la lista queda como estaba. Sin registros dice
+  qué hacer, con el botón "Crear el primero"; sin resultados, lo dice. Los servicios suman
+  `buscar(busqueda, pagina)` (con `services/paginas`, que sirve con la lista por páginas de
+  Django y con la lista entera de FastAPI, Express y Next.js full stack). Con un servicio
+  generado antes, `crud` dice qué línea agregar. `--solo` deja `buscar` solo si está `listar`.
 - FastAPI: `nuevo login`, con las mismas rutas y respuestas que la API de Django
   (`/api/registro/`, `/api/token/`, `/api/token/refresh/`, `/api/yo/`): el login de React
   funciona igual con las dos. Usuarios con la contraseña con hash (PBKDF2, como Django),
@@ -118,7 +126,23 @@ Todos los cambios importantes de andamio. El proyecto usa
   borra el token y la sesión se cierra. En proyectos con un `http` anterior, el login lo
   explica en los siguientes pasos.
 
+### Cambiado
+- Django (API): la API pide login por defecto (`DEFAULT_PERMISSION_CLASSES = IsAuthenticated`)
+  y lo público lo dice en su vista: un `recurso` sin `--protegido` lleva
+  `permission_classes = [AllowAny]`. Con `nuevo login --obligatorio`, los recursos nuevos ya no
+  se crean públicos y los siguientes pasos dicen cuáles siguen públicos.
+- Django (API): las listas vienen por páginas (`config/paginacion.py`: de a 20, `?page=2`, y
+  hasta 100 con `?page_size=`): `{"count", "next", "previous", "results"}`. Los servicios de
+  React, Vue, React Native, Next.js, la web y Reflex aceptan las dos formas (Django por
+  páginas; FastAPI y Express, la lista entera) y `listar()` sigue devolviendo una lista.
+- Django (API): los decimales viajan como texto (`"10.50"`), lo que hace DRF por defecto: sin
+  `COERCE_DECIMAL_TO_STRING = False`, que los mandaba como número y podía perder centavos.
+  En TypeScript, los campos `decimal` son `number | string`: para hacer cuentas o mostrarlos con
+  `toFixed`, pasalos por `Number(...)` (`Number(p.precio).toFixed(2)`); TypeScript avisa si no.
+
 ### Corregido
+- Test `test_prisma_con_una_conexion_cambiada_a_mano`: fallaba en Windows porque esperaba `src/db.ts`
+  y el aviso muestra la ruta con el separador del sistema (`src\db.ts`). El aviso no cambia.
 - Login: `?desde=` con un tab o un salto de línea (`/\t/sitio.com`) llevaba a otro sitio
   después de ingresar (Next.js, Vue, React Native). Ahora se rechaza.
 - Next.js full stack: con la cookie, crear, modificar y eliminar exigen que el pedido venga de
@@ -126,11 +150,34 @@ Todos los cambios importantes de andamio. El proyecto usa
 - FastAPI, Express y Next.js full stack: sin `SECRET_KEY` no arrancan (antes firmaban con una
   clave conocida). Los tests usan la del `.env` o una solo para ellos.
 - Al abrir la app, el token solo se borra si la API responde 401 (no si está caída), y un
-  401 de un pedido viejo no borra el token de un ingreso más nuevo.
+  401 de un pedido viejo no borra el token de un ingreso más nuevo (Vue, React y la web; en
+  Next.js el token ya no está en el navegador).
 - Express: `nuevo login` y `--protegido` funcionan aunque `app.js` use comillas dobles.
 - Registro simultáneo con el mismo usuario: 400 en vez de 500 (FastAPI, Express, Next.js).
 - Next.js full stack: una ruta como `/productos/1.x` ya no se saltea el login.
 - `crear <tipo> .` avisa si el proyecto queda dentro de otro.
+- Tests de FastAPI (`test_tests_generados`): fallaban con cualquier instalación nueva porque
+  FastAPI importa `opentelemetry._logs`, que opentelemetry 1.46 marcó como deprecado, y los tests
+  generados corren con los avisos como errores. Se ignora solo ese aviso (por su texto); cualquier
+  otro sigue fallando. Los proyectos generados no cambian.
+- Next.js: el login guardaba el token en `localStorage`, donde cualquier script que se colara
+  en la página lo podía leer. Ahora es un BFF, como el de Next.js full stack: las páginas le
+  piden a `/api/` de la misma app; `app/api/token` le pide el token a la API y lo deja en una
+  cookie httpOnly (`SameSite=Lax`, `Secure` con https), y `app/api/[...ruta]` (con
+  `lib/apiExterna`) reenvía cada pedido a la API con `Authorization: Bearer` (no reenvía los
+  POST, PUT, PATCH y DELETE que vienen de otro sitio, y a la API le pasa la IP de `X-Real-IP`,
+  que el proxy de Railway pisa con la real; `X-Forwarded-For` no, porque Railway lo reenvía como
+  viene y se puede inventar). La dirección de
+  la API pasa a `API_URL` en el `.env`, solo del servidor (sigue leyendo `NEXT_PUBLIC_API_URL`
+  si está), y la API ya no necesita CORS para la web. `servicio` y `crud` traen el puente junto
+  con `services/http`. En un proyecto anterior, `crud` y `servicio` siguen usando su `http` (sin
+  el puente) y `nuevo login` explica que hay que borrarlo para generar el nuevo.
+- Django (API): `/api/registro/` no tenía límite: un programa podía crear miles de cuentas.
+  Ahora acepta 10 por hora desde la misma IP (después, 429 con un mensaje en español). La IP
+  es la de la conexión (`NUM_PROXIES=0`, nuevo en el `.env`); con `NUM_PROXIES=1` (Railway), la
+  de `X-Real-IP` validada (Railway la pisa con la real; `X-Forwarded-For` lo reenvía como viene,
+  así que no sirve), y si falta, la de Django REST framework. Así no se puede saltear inventando
+  la IP. La base `LimitePorIP` (en `cuentas/limites.py`) sirve para otros límites por IP.
 - Login de FastAPI, Express y Next.js full stack: `/api/token/` respondía más rápido si el
   usuario no existía (no calculaba el hash) o estaba desactivado, y midiendo el tiempo se
   podía averiguar qué usuarios existen. Ahora `puedeIngresar` / `puede_ingresar` siempre

@@ -357,7 +357,9 @@ python -m pytest --lento            # además instala y compila los proyectos ge
   las combinaciones controlan que cada `import` apunte a un archivo que existe.
   Vue, con `--lento`, hace `npm install` y `npm run build`.
 - Las tres APIs cumplen el mismo contrato: rutas `/api/<plural>/` con barra final,
-  lista sin paginación, decimales como número, fechas con hora en hora local con su
+  lista sin paginación (salvo Django, que la manda por páginas: `{count, results}`; los
+  servicios generados aceptan las dos formas), decimales como número (Django, como texto:
+  `"10.50"`), fechas con hora en hora local con su
   zona, errores 400 `{campo: [mensajes]}` en español, 404 `{"detail": ...}`, 204 al
   eliminar, y `?search=`, `?ordering=` y `?campo=valor`, en el puerto 8000. Si
   cambiás una, cambiá las otras: `test_coherencia.py` y `test_crud_navegador.py` lo

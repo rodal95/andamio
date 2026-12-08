@@ -1,9 +1,12 @@
-import { borrarToken, guardarToken, http } from './http';
+import { http } from './http';
 
-// guía: El login de la API (Django, FastAPI o Express con: python -m andamio nuevo login):
-// guía:   POST /api/token/     {"username", "password"}  ->  {"access", "refresh"}
+// guía: El login, por app/api/ de esta app (en un proyecto full stack, la API propia; si no, el
+// guía: puente app/api/[...ruta] lo reenvía a la API de Django, FastAPI o Express con nuevo login):
+// guía:   POST /api/token/     {"username", "password"}  ->  deja la cookie de la sesión
 // guía:   POST /api/registro/  crea un usuario: {"username", "email", "password"}
-// guía:   GET  /api/yo/        el usuario dueño del token
+// guía:   GET  /api/yo/        el usuario de la sesión
+// guía:   POST /api/salir/     borra la cookie
+// guía: El token no se guarda acá: queda en una cookie httpOnly que el navegador manda sola.
 
 /**
  * Un usuario, como lo devuelve la API (nunca trae la contraseña).
@@ -29,16 +32,12 @@ import { borrarToken, guardarToken, http } from './http';
 
 export const authService = {
   /**
-   * Pide el token, lo guarda (desde ahí cada pedido lo manda solo) y devuelve el usuario.
+   * Ingresa (la API deja la cookie de la sesión) y devuelve el usuario.
    * @param {Credenciales} credenciales
    * @returns {Promise<Usuario>}
    */
   async ingresar(credenciales) {
-    borrarToken(); // si quedó uno viejo, la API lo rechazaría
-    // access: el que se manda en cada pedido (dura 60 minutos); refresh: acá no se usa.
-    /** @type {{ access: string, refresh: string }} */
-    const tokens = await http.post('/token/', credenciales);
-    guardarToken(tokens.access);
+    await http.post('/token/', credenciales);
     return http.get('/yo/');
   },
   /**
@@ -46,15 +45,12 @@ export const authService = {
    * @param {DatosRegistro} datos
    * @returns {Promise<Usuario>}
    */
-  registrarse(datos) {
-    borrarToken();
-    return http.post('/registro/', datos);
-  },
+  registrarse: (datos) => http.post('/registro/', datos),
   /**
-   * El usuario del token guardado. Si venció, la API responde 401.
+   * El usuario de la sesión. Sin sesión (o si venció), la API responde 401.
    * @returns {Promise<Usuario>}
    */
   yo: () => http.get('/yo/'),
-  /** Cierra la sesión: borra el token. */
-  salir: () => borrarToken(),
+  /** Sale: la API borra la cookie (la página no puede: es httpOnly). */
+  salir: () => http.post('/salir/', {}),
 };

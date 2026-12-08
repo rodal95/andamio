@@ -69,16 +69,22 @@ ejemplos](docs/guias/comandos.md), [cómo combinar piezas y proyectos](docs/guia
 formulario para crear y editar, conectados a la API (Django, FastAPI o Express) y con sus rutas
 (`/productos`, `/productos/nuevo`, `/productos/3`, `/productos/3/editar`). Las
 páginas usan el servicio; el componente `ProductoDetalle` solo muestra los datos y
-avisa con `onEditar` / `onEliminar`. Cada `pagina` también queda con su ruta y su
-enlace en el menú.
+avisa con `onEditar` / `onEliminar`. En Next.js, la lista trae un buscador (espera a que
+termines de escribir) y páginas de a 20, las dos en la dirección (`/productos?search=yerba&page=2`),
+así al volver del detalle queda como estaba; y si no hay nada, lo dice con un botón para crear el
+primero. Cada `pagina` también queda con su ruta y su enlace en el menú.
 
 **Django REST con login:** `python -m andamio nuevo login` agrega el registro de usuarios y
 los tokens JWT (SimpleJWT: `/api/token/`, `/api/token/refresh/`, `/api/registro/`, `/api/yo/`).
-Un recurso generado con `--protegido` deja leer a cualquiera, pero crear, modificar y eliminar
-piden el token (`Authorization: Bearer <token>`). Del lado de React, `nuevo login` arma
+La API pide login por defecto: un recurso sin `--protegido` es público y lo dice en su vista
+(`AllowAny`), y uno con `--protegido` deja leer a cualquiera, pero crear, modificar y eliminar
+piden el token (`Authorization: Bearer <token>`). Las listas vienen por páginas de a 20 y el
+registro tiene un límite por IP. Del lado de React, `nuevo login` arma
 ingresar, crear una cuenta y la sesión (`useSesion()`), y `nuevo pagina Perfil --protegido`
 hace que una página pida ingresar; lo mismo en Vue, Next.js, HTML + JS y React Native (`nuevo
-pantalla perfil --protegido`, con el token guardado cifrado). FastAPI y Express también tienen `nuevo login`,
+pantalla perfil --protegido`, con el token guardado cifrado). En Next.js el token no llega a la
+página: las páginas le piden a `/api/` de la misma app, que deja el token en una cookie httpOnly
+y reenvía cada pedido a la API (`app/api/[...ruta]`, con la dirección en `API_URL` del `.env`). FastAPI y Express también tienen `nuevo login`,
 con las mismas rutas: el login de cada frontend funciona igual con las tres.
 
 **Django con plantillas (`django-web`):** la otra forma de usar Django, sin frontend aparte:

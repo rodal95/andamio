@@ -1,11 +1,14 @@
 /**
  * Funciones para hablar con la API.
  *
- * La dirección de la API sale de NEXT_PUBLIC_API_URL (archivo .env); si no está, se usa
- * @@api_por_defecto@@. Si cambiás el .env, reiniciá "npm run dev".
+ * Los pedidos van a /api/ de esta misma app, nunca directo a otro servidor. Si la API es otra
+ * (Django, FastAPI o Express), app/api/[...ruta]/route los reenvía desde el servidor de Next.js
+ * a la dirección de API_URL (.env) y, si alguien ingresó, les suma el token del login. El token
+ * viaja en una cookie httpOnly: el JavaScript de la página nunca lo ve, así que un script ajeno
+ * que se cuele en la página no lo puede robar.
  */
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? '@@api_por_defecto@@').replace(/\/+$/, '');
+export const API_URL = '/api';
 
 /** Error que devuelve la API (ej.: 400 con los errores de validación de cada campo). */
 export class ErrorApi extends Error {
@@ -21,28 +24,6 @@ export class ErrorApi extends Error {
   }
 }
 
-// --- Login con JWT (la API con: python -m andamio nuevo login) -------------------------
-// Si guardás el token de acceso, cada pedido lo manda solo: Authorization: Bearer <token>.
-// Así funcionan los recursos generados con --protegido (crear, modificar y eliminar).
-
-const CLAVE_TOKEN = 'token';
-
-/** Guarda el token "access" que devuelve POST /api/token/. */
-export function guardarToken(token: string): void {
-  localStorage.setItem(CLAVE_TOKEN, token);
-}
-
-/** Cierra la sesión: los pedidos dejan de mandar el token. */
-export function borrarToken(): void {
-  localStorage.removeItem(CLAVE_TOKEN);
-}
-
-/** El token guardado, o null si no hay sesión. */
-export function leerToken(): string | null {
-  // Fuera del navegador (por ejemplo, en el servidor de Next.js) no hay localStorage.
-  return typeof localStorage === 'undefined' ? null : localStorage.getItem(CLAVE_TOKEN);
-}
-
 let alVencer: (() => void) | null = null;
 
 /**
@@ -53,39 +34,27 @@ export function alVencerLaSesion(funcion: () => void): void {
   alVencer = funcion;
 }
 
-function encabezados(datos: unknown): Record<string, string> {
-  const resultado: Record<string, string> = {};
-  if (datos !== undefined) resultado['Content-Type'] = 'application/json';
-  const token = leerToken();
-  if (token) resultado.Authorization = `Bearer ${token}`;
-  return resultado;
-}
-
 async function pedir<T>(metodo: string, ruta: string, datos?: unknown): Promise<T> {
   let respuesta: Response;
-  const enviado = leerToken(); // el token con el que sale el pedido
   try {
     respuesta = await fetch(`${API_URL}${ruta}`, {
       method: metodo,
-      headers: encabezados(datos),
+      headers: datos === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: datos === undefined ? undefined : JSON.stringify(datos),
     });
   } catch {
-    // Sin respuesta: la API no está en marcha, la dirección está mal o no hay conexión.
-    throw new ErrorApi(0, { detail: `No se pudo conectar con la API (${API_URL}). ¿Está en marcha?` });
+    // Sin respuesta: el servidor de Next.js no está en marcha o no hay conexión.
+    throw new ErrorApi(0, { detail: 'No se pudo conectar con el servidor. ¿Está en marcha?' });
   }
-  if (respuesta.status === 401 && enviado === leerToken()) {
-    // Solo si es el mismo token con el que salió el pedido: si mientras tanto se volvió a
-    // ingresar, el token nuevo no se toca.
-    // Sin sesión, o venció (el token dura 60 minutos): se borra el token y se avisa a la sesión.
-    borrarToken();
+  if (respuesta.status === 401) {
+    // Sin sesión, o venció (el token dura 60 minutos): se avisa a la sesión.
     alVencer?.();
   }
   if (!respuesta.ok) {
     const detalle = await respuesta.json().catch(() => null);
     throw new ErrorApi(respuesta.status, detalle);
   }
-  // DELETE responde 204: sin contenido.
+  // DELETE (y salir) responden 204: sin contenido.
   if (respuesta.status === 204) {
     return undefined as T;
   }

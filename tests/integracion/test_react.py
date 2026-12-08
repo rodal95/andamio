@@ -129,11 +129,11 @@ def test_servicio(con_piezas):
         "export interface Producto {",
         "  id: number;",
         "  nombre: string;",
-        "  precio: number;",
+        "  precio: number | string;",
         "  activo: boolean;",
         "  vence: string;",
         "const RUTA = '/productos/';",
-        "http.get<Producto[]>(RUTA)",
+        "http.get<Producto[] | { results: Producto[] }>(RUTA).then((datos) => (Array.isArray(datos) ? datos : datos.results))",
         "http.patch<Producto>(`${RUTA}${id}/`, datos)",
     ]:
         assert esperado in servicio
@@ -416,7 +416,7 @@ export function PruebaUso() {
       <button onClick={() => setValor(valor + 1)}>{valor}</button>
       <button onClick={reiniciar}>0</button>
       {productos.map((p) => (
-        <p key={p.id}>{p.nombre} {p.precio.toFixed(2)}</p>
+        <p key={p.id}>{p.nombre} {Number(p.precio).toFixed(2)}</p>
       ))}
     </TarjetaProducto>
   );
