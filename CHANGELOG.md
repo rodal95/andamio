@@ -129,6 +129,7 @@ Todos los cambios importantes de andamio. El proyecto usa
   explica en los siguientes pasos.
 
 ### Cambiado
+- CI: ahorro de minutos de GitHub Actions (2026-12-08): en los PR solo Ubuntu con Python 3.13 y sin el job --lento (48 min); la matriz completa y --lento corren en main, los lunes y a pedido. Los PR que solo cambian documentación no corren.
 - Django (API): la API pide login por defecto (`DEFAULT_PERMISSION_CLASSES = IsAuthenticated`)
   y lo público lo dice en su vista: un `recurso` sin `--protegido` lleva
   `permission_classes = [AllowAny]`. Con `nuevo login --obligatorio`, los recursos nuevos ya no
