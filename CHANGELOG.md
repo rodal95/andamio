@@ -6,6 +6,16 @@ Todos los cambios importantes de andamio. El proyecto usa
 ## [Sin publicar]
 
 ### Agregado
+- `andamio base` (en inglés: `db`): conecta la API (Django, Django con plantillas, FastAPI,
+  Express, Next.js full stack o Reflex) a PostgreSQL, MySQL o de vuelta a SQLite. Pregunta los datos según el motor, o
+  toma la URL de conexión (aunque la contraseña tenga #, @ o espacios sin codificar).
+  Escribe la conexión en el `.env`, deja un ejemplo sin datos en `.env.example` y agrega el
+  driver. Con `--docker` crea `docker-compose.yml` con la base (contraseña al azar, solo
+  accesible desde la PC). Al terminar, avisa si no responde nada en el servidor y el puerto.
+  Con Prisma (Express y Next.js full stack) cambia el `provider`, el adaptador
+  (`@prisma/adapter-pg`, `@prisma/adapter-mariadb` o el de SQLite) y prepara una base aparte
+  para los tests (`TEST_DATABASE_URL`), y avisa si las migraciones son de otro motor.
+- Express y Next.js full stack: los tests usan `TEST_DATABASE_URL` si está (si no, `test.db`).
 - `docs/estado.md` (versión, pruebas y pendientes) y `docs/decisiones.md` (D1 a D5) para retomar el proyecto.
 - Next.js: la lista del `crud` busca y pagina. Un buscador (`?search=`, espera 300 ms después de
   la última tecla) y páginas de a 20 (`?page=`, con Anterior y Siguiente), las dos en la
@@ -131,6 +141,21 @@ Todos los cambios importantes de andamio. El proyecto usa
   `toFixed`, pasalos por `Number(...)` (`Number(p.precio).toFixed(2)`); TypeScript avisa si no.
 
 ### Corregido
+- Test `test_prisma_con_una_conexion_cambiada_a_mano`: fallaba en Windows porque esperaba `src/db.ts`
+  y el aviso muestra la ruta con el separador del sistema (`src\db.ts`). El aviso no cambia.
+- Login: `?desde=` con un tab o un salto de línea (`/\t/sitio.com`) llevaba a otro sitio
+  después de ingresar (Next.js, Vue, React Native). Ahora se rechaza.
+- Next.js full stack: con la cookie, crear, modificar y eliminar exigen que el pedido venga de
+  la misma app (encabezado `Origin`): otra página no puede usar la sesión (CSRF).
+- FastAPI, Express y Next.js full stack: sin `SECRET_KEY` no arrancan (antes firmaban con una
+  clave conocida). Los tests usan la del `.env` o una solo para ellos.
+- Al abrir la app, el token solo se borra si la API responde 401 (no si está caída), y un
+  401 de un pedido viejo no borra el token de un ingreso más nuevo (Vue, React y la web; en
+  Next.js el token ya no está en el navegador).
+- Express: `nuevo login` y `--protegido` funcionan aunque `app.js` use comillas dobles.
+- Registro simultáneo con el mismo usuario: 400 en vez de 500 (FastAPI, Express, Next.js).
+- Next.js full stack: una ruta como `/productos/1.x` ya no se saltea el login.
+- `crear <tipo> .` avisa si el proyecto queda dentro de otro.
 - Tests de FastAPI (`test_tests_generados`): fallaban con cualquier instalación nueva porque
   FastAPI importa `opentelemetry._logs`, que opentelemetry 1.46 marcó como deprecado, y los tests
   generados corren con los avisos como errores. Se ignora solo ese aviso (por su texto); cualquier
