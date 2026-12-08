@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Un PR que solo cambia documentación no gasta minutos de Actions (no hay checks obligatorios).
+    paths-ignore: ["docs/**", "**/*.md"]
   # Una vez por semana aunque nadie suba nada: los proyectos generados dependen de
   # paquetes de npm y de PyPI, y del entorno de GitHub, que cambian solos.
   schedule:
@@ -19,8 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.10", "3.13"]
+        # En un PR, solo Ubuntu con la última versión de Python; la matriz completa (Windows cobra el doble) en main,
+        # los lunes y a pedido.
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "windows-latest"]') }}
+        python: ${{ github.event_name == 'pull_request' && fromJSON('["3.13"]') || fromJSON('["3.10", "3.13"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,6 +49,9 @@ jobs:
   # FastAPI, Express y Next.js.
   lento:
     name: Proyectos generados (--lento)
+    # Tarda unos 48 minutos: corre en main, los lunes y a pedido (Actions > Tests > Run workflow sobre la rama),
+    # no en cada PR.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
