@@ -6,6 +6,8 @@ Todos los cambios importantes de andamio. El proyecto usa
 ## [Sin publicar]
 
 ### Agregado
+- Documentación para la ficha del sistema: `docs/negocio.md` (reglas N1 a N32), `docs/arquitectura.md` y
+  `docs/diseno/` (DER, diccionario, clases, DFD, casos de uso, secuencia y estados) (2026-12-08).
 - `andamio base` (en inglés: `db`): conecta la API (Django, Django con plantillas, FastAPI,
   Express, Next.js full stack o Reflex) a PostgreSQL, MySQL o de vuelta a SQLite. Pregunta los datos según el motor, o
   toma la URL de conexión (aunque la contraseña tenga #, @ o espacios sin codificar).

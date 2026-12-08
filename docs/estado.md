@@ -15,6 +15,11 @@
   está vacía.
 - Tests: CI en verde con la versión nueva de FastAPI (aviso de opentelemetry) y con decimales como texto.
 
+## Hecho (2026-12-08, rama docs/ficha)
+
+- Ficha del sistema: lógica de negocio (`docs/negocio.md`), arquitectura (`docs/arquitectura.md`) y diseño
+  (`docs/diseno/`), escritos desde el código. Solo documentación: no cambia la herramienta.
+
 ## Pruebas
 
 - `pytest` (rápidas): 920 pasan, 176 salteadas (las que necesitan Node, npm u otro sistema operativo).
