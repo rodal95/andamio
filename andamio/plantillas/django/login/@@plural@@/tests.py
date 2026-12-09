@@ -95,13 +95,60 @@ class LoginTest(APITestCase):
             otra = self.client.post("/api/registro/", {**USUARIO, "username": "beto"}, format="json", HTTP_X_REAL_IP="200.1.1.2")
             self.assertEqual(otra.status_code, status.HTTP_201_CREATED)
 
-    def test_ip_real_con_x_real_ip_invalida_usa_la_forma_de_drf(self):
+    def test_ip_real_con_x_real_ip_invalida_usa_la_de_la_conexion(self):
         pedido = APIRequestFactory().get("/", HTTP_X_REAL_IP="no-es-una-ip", HTTP_X_FORWARDED_FOR="7.7.7.7", REMOTE_ADDR="10.0.0.1")
         with self._con_proxy():
-            self.assertEqual(ip_real(pedido), "7.7.7.7")  # X-Forwarded-For, con NUM_PROXIES=1
+            # X-Forwarded-For nunca: se puede inventar entero.
+            self.assertEqual(ip_real(pedido), "10.0.0.1")
             sin_nada = APIRequestFactory().get("/", REMOTE_ADDR="10.0.0.1")
             self.assertEqual(ip_real(sin_nada), "10.0.0.1")
             valida = APIRequestFactory().get("/", HTTP_X_REAL_IP=" 200.1.1.1 ", HTTP_X_FORWARDED_FOR="7.7.7.7")
             self.assertEqual(ip_real(valida), "200.1.1.1")
         # Sin proxies, ni X-Real-IP ni X-Forwarded-For: la de la conexión.
         self.assertEqual(ip_real(pedido), "10.0.0.1")
+
+    def _ingresar(self, password="otra", username="ana", **encabezados):
+        return self.client.post("/api/token/", {"username": username, "password": password}, format="json", **encabezados)
+
+    def test_login_tiene_un_limite_de_intentos_por_ip(self):
+        get_user_model().objects.create_user(**USUARIO)
+        # Entrar bien no cuenta: muchas personas desde la misma red (un aula) no se bloquean.
+        for _ in range(6):
+            self.assertEqual(self._ingresar(USUARIO["password"]).status_code, status.HTTP_200_OK)
+        for _ in range(5):
+            self.assertEqual(self._ingresar().status_code, status.HTTP_401_UNAUTHORIZED)
+        respuesta = self._ingresar()
+        self.assertEqual(respuesta.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn("Demasiados intentos", respuesta.json()["detail"])
+        self.assertIn("Retry-After", respuesta.headers)
+        # Bloqueado, ni con la contraseña correcta; inventar X-Forwarded-For o X-Real-IP no sirve.
+        self.assertEqual(self._ingresar(USUARIO["password"]).status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(self._ingresar(HTTP_X_FORWARDED_FOR="1.2.3.4").status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(self._ingresar(HTTP_X_REAL_IP="1.2.3.4").status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        # Desde otra IP (la de la conexión), sí.
+        self.assertEqual(self._ingresar(USUARIO["password"], REMOTE_ADDR="10.0.0.9").status_code, status.HTTP_200_OK)
+
+    def test_login_detras_de_railway_cuenta_por_x_real_ip(self):
+        with self._con_proxy():
+            for numero in range(5):
+                respuesta = self._ingresar(HTTP_X_FORWARDED_FOR=f"5.5.5.{numero}", HTTP_X_REAL_IP="200.1.1.1")
+                self.assertEqual(respuesta.status_code, status.HTTP_401_UNAUTHORIZED)
+            falsa = self._ingresar(HTTP_X_FORWARDED_FOR="5.5.5.99", HTTP_X_REAL_IP="200.1.1.1")
+            self.assertEqual(falsa.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            # Otra IP real cuenta aparte.
+            otra = self._ingresar(HTTP_X_REAL_IP="200.1.1.2")
+            self.assertEqual(otra.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_login_tiene_un_limite_de_intentos_por_cuenta(self):
+        get_user_model().objects.create_user(**USUARIO)
+        with self._con_proxy():
+            # Cada intento desde otra IP: el límite por IP no alcanza, el de la cuenta sí.
+            for numero in range(20):
+                respuesta = self._ingresar(HTTP_X_REAL_IP=f"200.1.2.{numero}")
+                self.assertEqual(respuesta.status_code, status.HTTP_401_UNAUTHORIZED)
+            bloqueada = self._ingresar(USUARIO["password"], username="ANA", HTTP_X_REAL_IP="200.1.3.1")
+            self.assertEqual(bloqueada.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+            # Otra cuenta, desde una IP nueva, sí puede.
+            get_user_model().objects.create_user("beto", password=USUARIO["password"])
+            otra = self._ingresar(USUARIO["password"], username="beto", HTTP_X_REAL_IP="200.1.3.2")
+            self.assertEqual(otra.status_code, status.HTTP_200_OK)

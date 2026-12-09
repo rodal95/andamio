@@ -694,11 +694,19 @@ def _pasos_login_fullstack(sol: Solicitud) -> list[str]:
         "npm run dev",
         "http://localhost:3000/ingresar",
         "# Los tests del login se ejecutan con: npm test",
+        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
         "# Para que una página pida ingresar:",
         f"{consola.programa()} nuevo pagina Perfil --protegido",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
     ]
 
+
+_ENV_PROXIES_FULLSTACK = """
+# Cuántos proxies hay delante, para saber la IP real de quien pide (los límites del registro y
+# del login, lib/limites): 0 en tu PC (Next.js no da la IP de la conexión: todos los pedidos
+# cuentan juntos); 1 en Railway (la de X-Real-IP, que el proxy pisa con la real). Con 1 sin un
+# proxy delante, cualquiera podría inventarse la IP.
+NUM_PROXIES=0"""
 
 LOGIN_FULLSTACK = dataclasses.replace(
     LOGIN,
@@ -709,6 +717,7 @@ LOGIN_FULLSTACK = dataclasses.replace(
         ("lib/tokens.@@ext@@", "cómo se arman y se leen los tokens, y la cookie httpOnly de la sesión"),
         ("app/api/token/route.@@ext@@", "ingresar: devuelve los tokens y deja la cookie"),
         ("app/api/registro/route.@@ext@@", "crear una cuenta (con las reglas de la contraseña)"),
+        ("lib/limites.@@ext@@", "límites de intentos: 10 registros por hora por IP y 5 ingresos fallidos por minuto (20 por hora a una cuenta)"),
         ("lib/paginasProtegidas.@@ext@@", "qué páginas piden ingresar: proxy.ts lo revisa en el servidor"),
         ("sesion/sesion.@@ext@@", "la sesión en las páginas: useSesion() (quién ingresó), ingresar y salir"),
         ("app/ingresar/FormularioIngreso.@@extx@@", "el formulario para ingresar"),
@@ -759,6 +768,7 @@ LOGIN_FULLSTACK = dataclasses.replace(
         ),
         Insercion(".env", "\n# Firma de los tokens del login (nuevo login). Es secreta: no la compartas.\nSECRET_KEY=@@secret_key@@", descripcion="SECRET_KEY", crear_si_falta=True),
         Insercion(".env.example", "\n# Firma de los tokens del login: en el .env, una clave larga y al azar.\nSECRET_KEY=cambiar-por-una-clave-larga-y-secreta", descripcion="SECRET_KEY de ejemplo", crear_si_falta=True),
+        Insercion(".env.example", _ENV_PROXIES_FULLSTACK, descripcion="NUM_PROXIES (la IP real, para los límites)", crear_si_falta=True),
     ),
     siguiente_paso=_pasos_login_fullstack,
     despues=lambda sol: express._migrar(sol, "usuarios"),

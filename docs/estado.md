@@ -1,6 +1,6 @@
 # Estado de andamio
 
-Última actualización: 2026-12-07.
+Última actualización: 2026-12-08.
 
 ## Versión
 
@@ -15,6 +15,14 @@
   está vacía.
 - Tests: CI en verde con la versión nueva de FastAPI (aviso de opentelemetry) y con decimales como texto.
 
+## Hecho (2026-12-08, rama fix/plantillas-seguridad)
+
+- Login con límite de intentos fallidos (5/min por IP y 20/h por cuenta) en Django, FastAPI, Express y Next.js full stack.
+- Registro con límite por IP (10/h) también en FastAPI, Express y Next.js full stack.
+- IP real: `X-Real-IP` validada con `NUM_PROXIES=1`; si falta, la de la conexión. Django ya no cae en `X-Forwarded-For`.
+- Django (API y con plantillas) con `DEBUG=False`: https, HSTS y cookies `Secure`; `check --deploy` sin W004/W008/W012/W016.
+- Tests: `tests/integracion/test_seguridad_generada.py` (contra el servidor en marcha; Express con `--lento`).
+
 ## Pruebas
 
 - `pytest` (rápidas): 920 pasan, 176 salteadas (las que necesitan Node, npm u otro sistema operativo).
@@ -26,4 +34,6 @@
 | Qué | Quién |
 |---|---|
 | Probar en Railway que el límite de registros toma la IP real cuando el Next.js con login le pide a la API por la dirección pública (hoy se recomienda la red privada) | IA, con un proyecto generado desplegado |
+| Probar en Railway con una API generada que 3 pedidos con `X-Forwarded-For` y `X-Real-IP` falsos distintos al login dan 429 al sexto intento fallido, y que la redirección a https no rompe el health check si se configura uno | IA, con un proyecto generado desplegado |
+| Límite de intentos en el login de `django-web` (usa el `LoginView` de Django, sin límite) | IA |
 | Publicar la próxima versión (v1.7.0) con lo de «Sin publicar» | Rodrigo decide cuándo |
