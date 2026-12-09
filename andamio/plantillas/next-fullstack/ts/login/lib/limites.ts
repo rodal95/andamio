@@ -16,15 +16,25 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 
 /**
+ * Cuántos proxies hay delante: NUM_PROXIES si está en el .env o en las variables; si no, 1 en
+ * Railway (que pone RAILWAY_ENVIRONMENT_NAME en todos los servicios) y 0 en cualquier otro lado.
+ */
+export function numProxies(entorno: Record<string, string | undefined> = process.env): number {
+  const valor = (entorno.NUM_PROXIES ?? '').trim();
+  if (valor) return Number(valor);
+  return entorno.RAILWAY_ENVIRONMENT_NAME ? 1 : 0;
+}
+
+/**
  * La IP de quien pide, una que no se pueda inventar.
- * - Con un proxy delante (NUM_PROXIES=1 en las variables, en Railway): X-Real-IP, que el proxy
+ * - Con un proxy delante (en Railway, o NUM_PROXIES=1): X-Real-IP, que el proxy
  *   de Railway pisa con la IP real.
  * - Sin proxies (NUM_PROXIES=0, en tu PC), o si X-Real-IP falta o no es una IP: Next.js no da la
  *   dirección de la conexión, así que todos esos pedidos cuentan juntos ("local").
  * - X-Forwarded-For nunca: Railway lo reenvía tal como lo manda quien pide (se puede inventar).
  */
 export function ipReal(request: Request): string {
-  if (Number(process.env.NUM_PROXIES || 0) > 0) {
+  if (numProxies() > 0) {
     const cabecera = (request.headers.get('x-real-ip') ?? '').trim();
     if (isIP(cabecera)) return cabecera;
   }

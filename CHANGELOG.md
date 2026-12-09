@@ -20,6 +20,13 @@ Todos los cambios importantes de andamio. El proyecto usa
   cliente). `NUM_PROXIES` se agrega al `.env.example` de FastAPI, Express y Next.js full stack
   con `nuevo login`. Los contadores viven en la memoria del proceso: con varias réplicas hace
   falta un almacén compartido (documentado en cada `limites`).
+- `NUM_PROXIES` vale 1 por defecto cuando la app corre en Railway (lo detecta por
+  `RAILWAY_ENVIRONMENT_NAME`, que Railway pone en todos los servicios) y 0 en otro lado; si la
+  variable está definida, manda ella. Antes, publicar sin cargarla hacía que todos los pedidos
+  compartieran la IP del proxy y el límite de 5 intentos por minuto fuera uno solo para toda la
+  app. En Django (`config/settings.py`), FastAPI y Express (`config`) y Next.js full stack
+  (`lib/limites`); el `.env.example` la deja comentada para no pisar la detección, y los
+  siguientes pasos y las guías ya no piden cargarla en Railway (D14).
 - Django (API y con plantillas): con `DEBUG=False`, `SECURE_PROXY_SSL_HEADER`, redirección a https
   (`SECURE_SSL_REDIRECT=False` en el `.env` para probar sin https), HSTS de un año sin
   subdominios y cookies de sesión y CSRF `Secure`: `check --deploy` ya no avisa W004, W008, W012

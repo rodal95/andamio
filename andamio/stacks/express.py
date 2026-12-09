@@ -390,14 +390,23 @@ if (!SECRET_KEY) {
 // Cuántos proxies hay delante de la API: sirve para saber la IP real de quien pide (los
 // límites del registro y del login, src/<login>/limites). 0 (en tu PC): la de la conexión.
 // 1 (en Railway): la de X-Real-IP, que el proxy pisa con la IP real. Con 1 sin un proxy
-// delante, cualquiera podría inventarse la IP.
-export const NUM_PROXIES = Number(process.env.NUM_PROXIES || 0);"""
+// delante, cualquiera podría inventarse la IP. Si NUM_PROXIES no está en el .env ni en las
+// variables: 1 en Railway (que pone RAILWAY_ENVIRONMENT_NAME en todos los servicios) y 0 en
+// cualquier otro lado.
+export function numProxies(entorno = process.env) {
+  const valor = (entorno.NUM_PROXIES ?? '').trim();
+  if (valor) return Number(valor);
+  return entorno.RAILWAY_ENVIRONMENT_NAME ? 1 : 0;
+}
+export const NUM_PROXIES = numProxies();"""
 
 _ENV_PROXIES = """
 # Cuántos proxies hay delante de la API, para saber la IP real de quien pide (los límites del
 # registro y del login): 0 en tu PC (la IP de la conexión); 1 en Railway (la de X-Real-IP, que
 # el proxy pisa con la real). Con 1 sin un proxy delante, cualquiera podría inventarse la IP.
-NUM_PROXIES=0"""
+# Si no la ponés, vale 1 en Railway (lo detecta por RAILWAY_ENVIRONMENT_NAME, que Railway pone
+# en todos los servicios) y 0 en cualquier otro lado: en Railway no hace falta cargarla.
+# NUM_PROXIES=0"""
 
 
 _IMPORT_ROUTER = re.compile(r"""^import\s*\{[^}]*\}\s*from\s*['"]\./([^/'"]+)/router\.[jt]s['"]""", re.MULTILINE)
@@ -448,7 +457,7 @@ def _pasos_login(sol: Solicitud) -> list[str]:
         "# Registrate (POST /api/registro/) y pedí un token (POST /api/token/): http/login.http",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
         "# Los tests del login se ejecutan con: npm test",
-        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
+        "# Límites de intentos (registro y login): en Railway la IP real sale de X-Real-IP sola (NUM_PROXIES vale 1 ahí)",
     ]
 
 

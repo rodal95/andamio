@@ -92,13 +92,39 @@ def test_estructura_del_proyecto(proyecto):
     assert "page_size = 20" in paginacion and "max_page_size = 100" in paginacion and 'page_size_query_param = "page_size"' in paginacion
     # Los decimales viajan como texto (lo que hace DRF): sin COERCE_DECIMAL_TO_STRING.
     assert "COERCE_DECIMAL_TO_STRING" not in settings
-    # La IP real para el límite del registro: sin proxies, REMOTE_ADDR.
-    assert '"NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0"))' in settings
-    assert "NUM_PROXIES=0" in ejemplo and "X-Real-IP" in ejemplo
+    # La IP real para el límite del registro: sin proxies, REMOTE_ADDR; en Railway, X-Real-IP.
+    assert '"NUM_PROXIES": num_proxies(),' in settings
+    # Comentada: si se copia el .env.example, no pisa la detección de Railway.
+    assert "# NUM_PROXIES=0" in ejemplo and "\nNUM_PROXIES=" not in ejemplo
+    assert "X-Real-IP" in ejemplo and "RAILWAY_ENVIRONMENT_NAME" in ejemplo
     # Los recursos sin --protegido son públicos, y lo dicen en su vista.
     assert main(["nuevo", "recurso", "cliente", "nombre"]) == 0
     vista = leer(proyecto / "clientes/views.py")
     assert "from rest_framework.permissions import AllowAny" in vista and "    permission_classes = [AllowAny]" in vista
+
+
+@requiere_django
+@pytest.mark.parametrize(
+    ("variables", "esperado"),
+    [
+        ({}, 0),  # en tu PC
+        ({"RAILWAY_ENVIRONMENT_NAME": "production"}, 1),  # en Railway, sin cargar nada
+        ({"RAILWAY_ENVIRONMENT_NAME": "production", "NUM_PROXIES": "0"}, 0),  # manda la variable
+        ({"NUM_PROXIES": "1"}, 1),
+    ],
+)
+def test_num_proxies_por_defecto(proyecto, variables, esperado):
+    entorno = {k: v for k, v in os.environ.items() if k not in ("NUM_PROXIES", "RAILWAY_ENVIRONMENT_NAME")}
+    resultado = subprocess.run(
+        [sys.executable, "-c", "from config import settings; print(settings.REST_FRAMEWORK['NUM_PROXIES'])"],
+        cwd=proyecto,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**entorno, **variables},
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.stdout.strip() == str(esperado)
 
 
 def test_dos_veces_el_mismo_proyecto(proyecto, en_carpeta, monkeypatch, capsys):

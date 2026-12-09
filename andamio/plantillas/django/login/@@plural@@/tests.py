@@ -15,6 +15,10 @@ class LoginTest(APITestCase):
     def setUp(self):
         # El límite de registros se cuenta en la caché: cada test empieza de cero.
         cache.clear()
+        # Sin proxy delante, aunque los tests se corran en Railway (ahí NUM_PROXIES vale 1).
+        sin_proxy = self.settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, "NUM_PROXIES": 0})
+        sin_proxy.enable()
+        self.addCleanup(sin_proxy.disable)
 
     def test_registro(self):
         respuesta = self.client.post("/api/registro/", USUARIO, format="json")

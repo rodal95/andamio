@@ -581,7 +581,7 @@ def _pasos_login(sol: Solicitud) -> list[str]:
         "python manage.py createsuperuser",
         "python manage.py runserver",
         "# Pedí un token: POST /api/token/ con {\"username\": ..., \"password\": ...}",
-        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
+        "# Límites de intentos (registro y login): en Railway la IP real sale de X-Real-IP sola (NUM_PROXIES vale 1 ahí)",
         "http://127.0.0.1:8000/api/docs/",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
     ]

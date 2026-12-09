@@ -25,6 +25,12 @@
 
 - Nada en código. La rama `docs/ficha` (PR #11) espera revisión y merge.
 
+## Hecho (2026-12-08, rama fix/proxy-railway)
+
+- `NUM_PROXIES` por defecto: 1 en Railway (por `RAILWAY_ENVIRONMENT_NAME`) y 0 en otro lado; si está definida, manda
+  ella (D14). Ya no hace falta cargarla en Railway: publicar sin ella dejaba el límite de intentos compartido por
+  toda la app. Tests en las plantillas (FastAPI, Express, Next.js full stack) y en `tests/integracion/test_django.py`.
+
 ## Hecho (2026-12-08, rama fix/plantillas-seguridad)
 
 - Login con límite de intentos fallidos (5/min por IP y 20/h por cuenta) en Django, FastAPI, Express y Next.js full stack.

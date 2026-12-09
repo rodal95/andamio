@@ -150,3 +150,11 @@ def test_ip_real_sin_proxy_no_cree_en_los_encabezados(cliente):
         cliente.post("/api/registro/", json={**USUARIO, "username": f"ana{numero}"}, headers={"X-Real-IP": f"200.1.1.{numero}"})
     # Sin proxies (NUM_PROXIES=0), X-Real-IP lo puede mandar cualquiera: cuenta la conexión.
     assert cliente.post("/api/registro/", json={**USUARIO, "username": "otra"}, headers={"X-Real-IP": "200.1.1.99"}).status_code == 429
+
+
+def test_num_proxies_por_defecto():
+    """1 en Railway (RAILWAY_ENVIRONMENT_NAME), 0 en otro lado; si NUM_PROXIES está, manda ella."""
+    assert config.num_proxies({}) == 0
+    assert config.num_proxies({"RAILWAY_ENVIRONMENT_NAME": "production"}) == 1
+    assert config.num_proxies({"RAILWAY_ENVIRONMENT_NAME": "production", "NUM_PROXIES": "0"}) == 0
+    assert config.num_proxies({"NUM_PROXIES": "1"}) == 1

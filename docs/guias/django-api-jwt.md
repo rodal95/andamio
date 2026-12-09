@@ -26,7 +26,7 @@ El proyecto ya trae la configuración para funcionar como API REST
 | `rest_framework`, `django_filters`, `corsheaders`, `drf_spectacular` en `THIRD_PARTY_APPS` | La API, los filtros, CORS y Swagger. |
 | `LOCAL_APPS` | Tus apps: andamio agrega cada recurso acá. |
 | `REST_FRAMEWORK` | La API pide login por defecto (lo público lo dice en su vista); filtros, búsqueda y orden; listas por páginas de a 20 (`config/paginacion.py`); decimales como texto (`"10.50"`). |
-| `NUM_PROXIES` (del `.env`) | Cuántos proxies hay delante de la API (0 en tu PC, 1 en Railway): con 1 la IP real sale de `X-Real-IP`; sin ella, la de la conexión (`X-Forwarded-For` nunca). Sirve para los límites del registro y del login. Si el Next.js con login le pide a la API, que sea por la red privada de Railway. |
+| `NUM_PROXIES` (del `.env`, opcional) | Cuántos proxies hay delante de la API. Si no está, 1 en Railway (lo detecta por `RAILWAY_ENVIRONMENT_NAME`) y 0 en cualquier otro lado; si está, manda ella: con 1 la IP real sale de `X-Real-IP`; sin ella, la de la conexión (`X-Forwarded-For` nunca). Sirve para los límites del registro y del login. Si el Next.js con login le pide a la API, que sea por la red privada de Railway. |
 | Seguridad con `DEBUG=False` | Publicado, todo va por https: `SECURE_PROXY_SSL_HEADER` (Railway avisa el https en `X-Forwarded-Proto`), redirección a https (`SECURE_SSL_REDIRECT`; `False` en el `.env` para probar sin https en tu PC), HSTS de un año sin subdominios y cookies de sesión y CSRF `Secure`. `python manage.py check --deploy` no avisa por eso. |
 | `CORS_ALLOWED_ORIGINS` (del `.env`) | Qué páginas web pueden usar la API (React, Vue, la web HTML, Next.js, Expo). |
 | `SECRET_KEY`, `DEBUG`, `DATABASE_URL` (del `.env`) | Lo que cambia entre tu PC y un servidor. |
@@ -172,7 +172,8 @@ pip install -r requirements.txt
     se bloquea. Mientras dura, ni la contraseña correcta entra.
   - Se cambian en `config/settings.py`:
     `REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"registro": "20/hour", "login": "10/min", "login_cuenta": "30/hour"}`.
-  - La IP es la de quien se conecta (`NUM_PROXIES=0`); en Railway (`NUM_PROXIES=1`), la de
+  - La IP es la de quien se conecta (`NUM_PROXIES=0`, en tu PC); en Railway (`NUM_PROXIES` vale 1
+    sola, porque Railway pone `RAILWAY_ENVIRONMENT_NAME`), la de
     `X-Real-IP`, que el proxy pisa con la real (si falta, la de la conexión). `X-Forwarded-For`
     nunca: Railway lo reenvía tal como lo manda quien pide. Para otro límite por IP, heredá de
     `LimitePorIP`.

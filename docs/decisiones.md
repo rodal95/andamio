@@ -2,6 +2,18 @@
 
 La más nueva arriba. Cada una: qué se decidió, por qué y qué se descartó.
 
+<a id="d14"></a>
+
+## D14 — `NUM_PROXIES` vale 1 por defecto en Railway (2026-12-08)
+
+Con 0 por defecto (D4), publicar en Railway sin cargar `NUM_PROXIES=1` hacía que todos los pedidos tuvieran la IP del
+proxy: el límite de 5 intentos fallidos por minuto pasaba a ser uno solo para toda la app (cinco errores ajenos dejaban
+afuera a todos). Ahora, si `NUM_PROXIES` no está definida, vale 1 cuando existe `RAILWAY_ENVIRONMENT_NAME` (Railway la
+pone en todos los servicios) y 0 en cualquier otro lado; si está definida, manda ella (por ejemplo `NUM_PROXIES=0` para
+un servicio sin el proxy de Railway delante). El `.env.example` la deja comentada para que un `.env` copiado no pise la
+detección. **Descartado:** 1 siempre por defecto, porque en la PC cualquiera podría inventarse la IP con `X-Real-IP`;
+y detectar por `RAILWAY_PUBLIC_DOMAIN`, que no existe en los servicios sin dominio público.
+
 <a id="d13"></a>
 
 ## D13 — Límites de intentos en memoria, contando solo los fallidos; Django publicado va por https (2026-12-08)
@@ -42,6 +54,7 @@ versiones viejas por un aviso que no es de su código.
 El proxy de Railway pisa `X-Real-IP` con la IP real y reenvía `X-Forwarded-For` tal como lo manda el cliente, así que
 este último se puede falsificar entero. Con `NUM_PROXIES=1` el límite de registros usa `X-Real-IP`; con 0 (en la PC),
 la IP de la conexión. **Descartado:** el último valor de `X-Forwarded-For`, que en Railway también lo pone el cliente.
+El valor por defecto de `NUM_PROXIES` se ajustó en [D14](#d14).
 
 <a id="d3"></a>
 
