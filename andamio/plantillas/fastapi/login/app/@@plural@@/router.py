@@ -5,13 +5,14 @@ Responde igual que la API de Django con nuevo login: el login de React, Vue o Re
 generado con andamio funciona con las dos.
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.db import Sesion as SesionBD
 
+from .limites import LOGIN_POR_CUENTA, LOGIN_POR_IP, REGISTRO_POR_IP, clave_de_cuenta, frenar, ip_real
 from .modelo import Credenciales, Refresco, Registro, Usuario, UsuarioLeer
 from .seguridad import (
     UsuarioActual,
@@ -24,6 +25,8 @@ from .seguridad import (
 router = APIRouter(prefix="/api", tags=["Login"])
 
 CREDENCIALES_INCORRECTAS = "No se encontró una cuenta de usuario activa para las credenciales dadas"
+DEMASIADAS_CUENTAS = "Se crearon demasiadas cuentas desde tu conexión. Probá de nuevo más tarde."
+DEMASIADOS_INTENTOS = "Demasiados intentos de ingreso. Esperá unos minutos y probá de nuevo."
 
 
 def problemas_de_la_password(password: str, username: str) -> list[str]:
@@ -40,7 +43,11 @@ def problemas_de_la_password(password: str, username: str) -> list[str]:
 
 
 @router.post("/registro/", response_model=UsuarioLeer, status_code=201)
-def registrarse(datos: Registro, bd: SesionBD):
+def registrarse(datos: Registro, bd: SesionBD, request: Request):
+    # Cada pedido cuenta para el límite de su IP (limites.py): 10 por hora.
+    ip = ip_real(request)
+    frenar([(REGISTRO_POR_IP, ip)], DEMASIADAS_CUENTAS)
+    REGISTRO_POR_IP.anotar(ip)
     errores = {}
     if bd.exec(select(Usuario).where(Usuario.username == datos.username)).first():
         errores["username"] = ["Ya existe un usuario con este nombre."]
@@ -64,10 +71,15 @@ def registrarse(datos: Registro, bd: SesionBD):
 
 
 @router.post("/token/")
-def pedir_token(datos: Credenciales, bd: SesionBD):
+def pedir_token(datos: Credenciales, bd: SesionBD, request: Request):
     """Con usuario y contraseña, devuelve el token de acceso y el de refresco."""
+    # Límite de intentos fallidos (limites.py): 5 por minuto desde una IP y 20 por hora a una cuenta.
+    limites = [(LOGIN_POR_IP, ip_real(request)), (LOGIN_POR_CUENTA, clave_de_cuenta(datos.username))]
+    frenar(limites, DEMASIADOS_INTENTOS)
     usuario = bd.exec(select(Usuario).where(Usuario.username == datos.username)).first()
     if not puede_ingresar(usuario, datos.password):
+        for limite, clave in limites:
+            limite.anotar(clave)
         raise HTTPException(401, CREDENCIALES_INCORRECTAS)
     return {"access": crear_token(usuario, "access"), "refresh": crear_token(usuario, "refresh")}
 

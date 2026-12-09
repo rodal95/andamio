@@ -581,6 +581,7 @@ def _pasos_login(sol: Solicitud) -> list[str]:
         "python manage.py createsuperuser",
         "python manage.py runserver",
         "# Pedí un token: POST /api/token/ con {\"username\": ..., \"password\": ...}",
+        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
         "http://127.0.0.1:8000/api/docs/",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
     ]
@@ -709,8 +710,8 @@ LOGIN = Pieza(
     clave="login",
     lectura=(
         ('@@plural@@/serializers.py', 'qué datos pide el registro y cómo se valida la clave'),
-        ('@@plural@@/views.py', 'registrarse (/api/registro/) y el usuario actual (/api/yo/)'),
-        ('@@plural@@/limites.py', 'límites por IP (10 registros por hora): la IP real, también detrás de Railway (X-Real-IP)'),
+        ('@@plural@@/views.py', 'registrarse (/api/registro/), ingresar (/api/token/, con límite de intentos) y el usuario actual (/api/yo/)'),
+        ('@@plural@@/limites.py', 'límites de intentos: 10 registros por hora por IP y 5 ingresos fallidos por minuto (20 por hora a una cuenta); la IP real, también detrás de Railway (X-Real-IP)'),
         ('@@plural@@/urls.py', 'las rutas, incluidas las del token (/api/token/)'),
         ('http/login.http', 'peticiones para registrarse, pedir el token y usarlo'),
         ('@@plural@@/tests.py', 'los tests del login'),

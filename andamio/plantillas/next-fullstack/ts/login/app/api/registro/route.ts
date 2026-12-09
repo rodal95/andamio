@@ -1,6 +1,7 @@
 // guía: Crear una cuenta (POST /api/registro/). Responde igual que la API de Django con nuevo login.
 import { prisma } from '@/lib/db';
 import { ErrorDeValidacion, leerJson, responder, validar } from '@/lib/errores';
+import { frenar, ipReal, REGISTRO_POR_IP } from '@/lib/limites';
 import { hashDe } from '@/lib/sesion';
 import { aJson, Registro } from '@/lib/usuarios';
 
@@ -18,6 +19,11 @@ function problemasDeLaPassword(password: string, username: string): string[] {
 
 export async function POST(request: Request) {
   return responder(async () => {
+    // Cada pedido cuenta para el límite de su IP (lib/limites): 10 por hora.
+    const ip = ipReal(request);
+    const frenado = frenar([[REGISTRO_POR_IP, ip]], 'Se crearon demasiadas cuentas desde tu conexión. Probá de nuevo más tarde.');
+    if (frenado) return frenado;
+    REGISTRO_POR_IP.anotar(ip);
     const { password, ...datos } = validar(Registro, await leerJson(request));
     const errores: Record<string, string[]> = {};
     if (await prisma.usuario.findUnique({ where: { username: datos.username } })) {

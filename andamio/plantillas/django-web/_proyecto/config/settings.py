@@ -118,6 +118,27 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"  # python manage.py collectstatic (para publicar)
 
 
+# --- Seguridad en el servidor (con DEBUG=False) ------------------------------------
+# En tu PC (DEBUG=True) no cambia nada. Publicado (DEBUG=False), todo va por https:
+# python manage.py check --deploy no avisa por HSTS, redirección ni cookies.
+
+if not DEBUG:
+    # Railway (y casi todo proxy) recibe el https y le pasa el pedido a Django por http,
+    # avisando en X-Forwarded-Proto. Sin esto, Django creería que todo llega por http.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    # Lo que llegue por http se redirige a https. Para probar con DEBUG=False en tu PC
+    # (sin https), poné SECURE_SSL_REDIRECT=False en el .env.
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True").lower() in ("1", "true", "si", "sí")
+    # Rutas que responden también por http (sin redirigir), como un health check que el
+    # proxy pide por dentro: SECURE_REDIRECT_EXEMPT = [r"^salud/$"]
+    SECURE_REDIRECT_EXEMPT = []
+    # HSTS: el navegador recuerda que este sitio va siempre por https (un año). Sin
+    # subdominios: no obliga a https a otros sitios del mismo dominio.
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
+    # Las cookies de sesión y de CSRF viajan solo por https.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 # --- Login ----------------------------------------------------------------------
 # Las vistas con LoginRequiredMixin (los crud generados con --protegido) mandan acá
 # a quien no inició sesión. Después de entrar o salir, se vuelve al inicio.

@@ -9,11 +9,15 @@ import { Router } from 'express';
 import { prisma } from '../db.ts';
 import { ErrorDeValidacion, validar } from '../errores.ts';
 import { aJson, Credenciales, Refresco, Registro } from './esquema.ts';
+import { claveDeCuenta, frenar, ipReal, LOGIN_POR_CUENTA, LOGIN_POR_IP, REGISTRO_POR_IP } from './limites.ts';
+import type { Limites } from './limites.ts';
 import { crearToken, hashDe, puedeIngresar, requiereSesion, usuarioDelToken } from './seguridad.ts';
 
 export const @@pluralCamel@@Router = Router();
 
 const CREDENCIALES_INCORRECTAS = 'No se encontró una cuenta de usuario activa para las credenciales dadas';
+const DEMASIADAS_CUENTAS = 'Se crearon demasiadas cuentas desde tu conexión. Probá de nuevo más tarde.';
+const DEMASIADOS_INTENTOS = 'Demasiados intentos de ingreso. Esperá unos minutos y probá de nuevo.';
 
 /** Reglas para una contraseña (las mismas ideas que Django). */
 function problemasDeLaPassword(password: string, username: string): string[] {
@@ -28,6 +32,10 @@ function problemasDeLaPassword(password: string, username: string): string[] {
 }
 
 @@pluralCamel@@Router.post('/registro/', async (req, res) => {
+  // Cada pedido cuenta para el límite de su IP (limites): 10 por hora.
+  const ip = ipReal(req);
+  if (frenar(res, [[REGISTRO_POR_IP, ip]], DEMASIADAS_CUENTAS)) return;
+  REGISTRO_POR_IP.anotar(ip);
   const { password, ...datos } = validar(Registro, req.body);
   const errores: Record<string, string[]> = {};
   if (await prisma.usuario.findUnique({ where: { username: datos.username } })) {
@@ -51,8 +59,15 @@ function problemasDeLaPassword(password: string, username: string): string[] {
 // Con usuario y contraseña, devuelve el token de acceso y el de refresco.
 @@pluralCamel@@Router.post('/token/', async (req, res) => {
   const { username, password } = validar(Credenciales, req.body);
+  // Límite de intentos fallidos (limites): 5 por minuto desde una IP y 20 por hora a una cuenta.
+  const limites: Limites = [
+    [LOGIN_POR_IP, ipReal(req)],
+    [LOGIN_POR_CUENTA, claveDeCuenta(username)],
+  ];
+  if (frenar(res, limites, DEMASIADOS_INTENTOS)) return;
   const usuario = await prisma.usuario.findUnique({ where: { username } });
   if (!puedeIngresar(usuario, password)) {
+    for (const [limite, clave] of limites) limite.anotar(clave);
     res.status(401).json({ detail: CREDENCIALES_INCORRECTAS });
     return;
   }

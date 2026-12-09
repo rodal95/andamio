@@ -196,7 +196,7 @@ def test_login_de_next_fullstack_en_el_navegador(variante, en_carpeta, monkeypat
     assert main(["nuevo", "recurso", "pedido", *campos, "--migrar"]) == 0
     assert main(["nuevo", "crud", "pedido", *campos]) == 0
     pruebas = ejecutar([NPM, "test"], app)
-    assert resultado_de_node_test(pruebas.stdout) == (14, 0), pruebas.stdout[-3000:]
+    assert resultado_de_node_test(pruebas.stdout) == (19, 0), pruebas.stdout[-3000:]  # login (13, con los límites) y pedido (6)
     puerto = puerto_libre()
     with _next_en_marcha(app, puerto):
         resultado = ejecutar(["node", str(Path(__file__).with_name("login_fullstack_navegador.js")), f"http://127.0.0.1:{puerto}"], app, env={"NO_PROXY": "127.0.0.1,localhost"})

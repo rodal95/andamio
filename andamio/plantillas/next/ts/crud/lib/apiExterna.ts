@@ -77,11 +77,14 @@ export async function pedirALaApi(request: Request, ruta: string = rutaEnLaApi(r
   if (tipo) cabeceras.set('Content-Type', tipo);
   const token = tokenDeLaCookie(request);
   if (token) cabeceras.set('Authorization', `Bearer ${token}`);
-  // La IP de quien pide, para los límites de la API (registro; en la API, NUM_PROXIES=1):
+  // La IP de quien pide, para los límites de la API (registro y login; en la API, NUM_PROXIES=1):
   // X-Real-IP, que el proxy de Railway pisa con la IP real. X-Forwarded-For no se reenvía:
   // Railway lo pasa tal como lo manda quien pide, así que se puede inventar.
   const ip = request.headers.get('x-real-ip')?.trim();
   if (ip) cabeceras.set('X-Real-IP', ip);
+  // Si la página se abrió con https, se le avisa a la API: por la red privada de Railway el pedido
+  // le llega por http, y con DEBUG=False Django redirigiría a https lo que cree que llegó por http.
+  if (esHttps(request)) cabeceras.set('X-Forwarded-Proto', 'https');
   let respuesta: Response;
   try {
     respuesta = await fetch(`${API_URL}${ruta}`, {

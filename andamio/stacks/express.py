@@ -385,7 +385,19 @@ _CONFIG_LOGIN = """
 export const SECRET_KEY = process.env.SECRET_KEY ?? '';
 if (!SECRET_KEY) {
   throw new Error('Falta SECRET_KEY. Copiá el archivo .env.example con el nombre .env y poné una clave larga y al azar.');
-}"""
+}
+
+// Cuántos proxies hay delante de la API: sirve para saber la IP real de quien pide (los
+// límites del registro y del login, src/<login>/limites). 0 (en tu PC): la de la conexión.
+// 1 (en Railway): la de X-Real-IP, que el proxy pisa con la IP real. Con 1 sin un proxy
+// delante, cualquiera podría inventarse la IP.
+export const NUM_PROXIES = Number(process.env.NUM_PROXIES || 0);"""
+
+_ENV_PROXIES = """
+# Cuántos proxies hay delante de la API, para saber la IP real de quien pide (los límites del
+# registro y del login): 0 en tu PC (la IP de la conexión); 1 en Railway (la de X-Real-IP, que
+# el proxy pisa con la real). Con 1 sin un proxy delante, cualquiera podría inventarse la IP.
+NUM_PROXIES=0"""
 
 
 _IMPORT_ROUTER = re.compile(r"""^import\s*\{[^}]*\}\s*from\s*['"]\./([^/'"]+)/router\.[jt]s['"]""", re.MULTILINE)
@@ -436,6 +448,7 @@ def _pasos_login(sol: Solicitud) -> list[str]:
         "# Registrate (POST /api/registro/) y pedí un token (POST /api/token/): http/login.http",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
         "# Los tests del login se ejecutan con: npm test",
+        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
     ]
 
 
@@ -446,6 +459,7 @@ LOGIN = Pieza(
         ("src/@@plural@@/seguridad.@@ext@@", "cómo se guardan las contraseñas (hash) y cómo se arman y se leen los tokens"),
         ("src/@@plural@@/esquema.@@ext@@", "qué datos piden el registro y el login"),
         ("src/@@plural@@/router.@@ext@@", "registrarse (/api/registro/), el token (/api/token/) y el usuario actual (/api/yo/)"),
+        ("src/@@plural@@/limites.@@ext@@", "límites de intentos: 10 registros por hora por IP y 5 ingresos fallidos por minuto (20 por hora a una cuenta)"),
         ("http/login.http", "peticiones para registrarse, pedir el token y usarlo"),
         ("tests/@@plural@@.test.@@ext@@", "los tests del login"),
     ),
@@ -487,6 +501,7 @@ LOGIN = Pieza(
         Insercion("src/config.@@ext@@", _CONFIG_LOGIN, descripcion="SECRET_KEY (al final)"),
         Insercion(".env", "\n# Firma de los tokens del login (nuevo login). Es secreta: no la compartas.\nSECRET_KEY=@@secret_key@@", descripcion="SECRET_KEY", crear_si_falta=True),
         Insercion(".env.example", "\n# Firma de los tokens del login: en el .env, una clave larga y al azar.\nSECRET_KEY=cambiar-por-una-clave-larga-y-secreta", descripcion="SECRET_KEY de ejemplo", crear_si_falta=True),
+        Insercion(".env.example", _ENV_PROXIES, descripcion="NUM_PROXIES (la IP real, para los límites)", crear_si_falta=True),
     ),
     siguiente_paso=_pasos_login,
     despues=_migrar,
