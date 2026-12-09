@@ -27,6 +27,11 @@ Todos los cambios importantes de andamio. El proyecto usa
   privada de Railway no cae en la redirección.
 
 ### Agregado
+- Ingeniería de Software: `docs/ingenieria/requerimientos.md` (RF01 a RF28, RNF01 a RNF17, trazabilidad y
+  brechas B1 a B10) y `docs/ingenieria/estudio.md` (factibilidad, riesgos, plan de pruebas y métricas); decisiones D6
+  a D12 y `docs/estado.md` al día (2026-12-08).
+- Documentación para la ficha del sistema: `docs/negocio.md` (reglas N1 a N32), `docs/arquitectura.md` y
+  `docs/diseno/` (DER, diccionario, clases, DFD, casos de uso, secuencia y estados) (2026-12-08).
 - `andamio base` (en inglés: `db`): conecta la API (Django, Django con plantillas, FastAPI,
   Express, Next.js full stack o Reflex) a PostgreSQL, MySQL o de vuelta a SQLite. Pregunta los datos según el motor, o
   toma la URL de conexión (aunque la contraseña tenga #, @ o espacios sin codificar).
