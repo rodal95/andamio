@@ -357,7 +357,19 @@ _CONFIG_LOGIN = """
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError("Falta SECRET_KEY. Copiá el archivo .env.example con el nombre .env y poné una clave larga y al azar.")
+
+# Cuántos proxies hay delante de la API: sirve para saber la IP real de quien pide (los
+# límites del registro y del login, app/<login>/limites.py). 0 (en tu PC): la de la conexión.
+# 1 (en Railway): la de X-Real-IP, que el proxy pisa con la IP real. Con 1 sin un proxy
+# delante, cualquiera podría inventarse la IP.
+NUM_PROXIES = int(os.getenv("NUM_PROXIES") or 0)
 """
+
+_ENV_PROXIES = """
+# Cuántos proxies hay delante de la API, para saber la IP real de quien pide (los límites del
+# registro y del login): 0 en tu PC (la IP de la conexión); 1 en Railway (la de X-Real-IP, que
+# el proxy pisa con la real). Con 1 sin un proxy delante, cualquiera podría inventarse la IP.
+NUM_PROXIES=0"""
 
 LOGIN = Pieza(
     clave="login",
@@ -365,6 +377,7 @@ LOGIN = Pieza(
         ("app/@@plural@@/modelo.py", "el usuario (la tabla) y lo que piden el registro y el login"),
         ("app/@@plural@@/seguridad.py", "cómo se guardan las contraseñas (hash) y cómo se arman y se leen los tokens"),
         ("app/@@plural@@/router.py", "registrarse (/api/registro/), el token (/api/token/) y el usuario actual (/api/yo/)"),
+        ("app/@@plural@@/limites.py", "límites de intentos: 10 registros por hora por IP y 5 ingresos fallidos por minuto (20 por hora a una cuenta)"),
         ("http/login.http", "peticiones para registrarse, pedir el token y usarlo"),
         ("tests/test_@@plural@@.py", "los tests del login"),
     ),
@@ -396,11 +409,13 @@ LOGIN = Pieza(
         Insercion("app/config.py", _CONFIG_LOGIN, descripcion="SECRET_KEY (al final)"),
         Insercion(".env", "\n# Firma de los tokens del login (nuevo login). Es secreta: no la compartas.\nSECRET_KEY=@@secret_key@@", descripcion="SECRET_KEY", crear_si_falta=True),
         Insercion(".env.example", "\n# Firma de los tokens del login: en el .env, una clave larga y al azar.\nSECRET_KEY=cambiar-por-una-clave-larga-y-secreta", descripcion="SECRET_KEY de ejemplo", crear_si_falta=True),
+        Insercion(".env.example", _ENV_PROXIES, descripcion="NUM_PROXIES (la IP real, para los límites)", crear_si_falta=True),
         Insercion("requirements.txt", f"\n# Login con tokens JWT (andamio nuevo login).\nPyJWT~={VERSION_PYJWT}", descripcion="PyJWT"),
     ),
     siguiente_paso=[
         "pip install -r requirements.txt",
         "python -m uvicorn app.main:app --reload",
+        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
         "# Registrate (POST /api/registro/) y pedí un token (POST /api/token/): http/login.http",
         "http://127.0.0.1:8000/docs",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",

@@ -331,9 +331,9 @@ def test_login_y_protegido_funcionan(proyecto):
         resultado = manage(proyecto, *argumentos)
         assert resultado.returncode == 0, f"manage.py {' '.join(argumentos)}\n{resultado.stdout}\n{resultado.stderr}"
         if argumentos[0] == "test":
-            # 9 del login (con el límite de registros, también detrás de Railway) y 6 del recurso
-            # protegido (los 5 de siempre + sin login).
-            assert "Ran 15 tests" in resultado.stderr
+            # 12 del login (con los límites del registro y del login, también detrás de Railway) y
+            # 6 del recurso protegido (los 5 de siempre + sin login).
+            assert "Ran 18 tests" in resultado.stderr
     # Swagger tiene el botón Authorize para el token.
     assert "bearerFormat: JWT" in leer(proyecto / "schema.yml")
 

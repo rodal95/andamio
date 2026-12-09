@@ -145,11 +145,11 @@ sin consultar (R56).
 |---|---|---|---|
 | B1 | El sitio sigue el modo oscuro del sistema pero no tiene botón Claro / Oscuro / Sistema | R92, RNF17 | — |
 | B2 | Un error inesperado de la CLI no tiene id ni queda registrado; solo pide mandar la captura al docente | R77, RF26 | — |
-| B3 | `/api/token/` (login) no tiene límite de intentos en ninguna API generada (Django, FastAPI, Express, Next.js full stack) | R34, RF24 | — (seguridad) |
-| B4 | El registro solo tiene límite por IP en Django; en FastAPI, Express y Next.js full stack no hay límite | R34, R62, RF24 | — (seguridad) |
+| B3 | `/api/token/` (login) no tiene límite de intentos en ninguna API generada (Django, FastAPI, Express, Next.js full stack) | R34, RF24 | **Resuelto el 08/12** (PR #13; queda el login de `django-web`) |
+| B4 | El registro solo tiene límite por IP en Django; en FastAPI, Express y Next.js full stack no hay límite | R34, R62, RF24 | **Resuelto el 08/12** (PR #13) |
 | B5 | El `crud` generado borra físicamente: sin borrado lógico, papelera ni restaurar. **A confirmar** si se quiere en proyectos de alumnos | R64, R79 | — |
 | B6 | Los proyectos generados no auditan las operaciones | R82 | — |
 | B7 | Las rutas del `crud` usan el id numérico (`/productos/3`, `/api/productos/3/`) | R83 | — |
-| B8 | Django generado: `check --deploy` con `DEBUG=False` da 4 avisos (W004 HSTS, W008 SSL redirect, W012 cookie de sesión segura, W016 cookie CSRF segura). `django-web` no se probó | R29 | — (seguridad) |
+| B8 | Django generado: `check --deploy` con `DEBUG=False` da 4 avisos (W004 HSTS, W008 SSL redirect, W012 cookie de sesión segura, W016 cookie CSRF segura). `django-web` no se probó | R29 | **Resuelto el 08/12** (PR #13) |
 | B9 | Las plantillas de JavaScript no se auditan (`npm audit`): no traen lockfile | R35, RNF11 | — |
 | B10 | No hay test que controle `NO_COLOR` / `TERM=dumb` | RNF07 | — |

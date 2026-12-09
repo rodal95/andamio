@@ -11,6 +11,7 @@ try {
 process.env.SECRET_KEY ||= 'clave-solo-para-los-tests';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'file:./test.db'; // antes de cargar la conexión (como en tests/api)
 const { prisma } = await import('../lib/db');
+const { reiniciarTodos } = await import('../lib/limites');
 const RUTAS = {
   '/api/registro/': await import('../app/api/registro/route'),
   '/api/token/': await import('../app/api/token/route'),
@@ -20,12 +21,12 @@ const RUTAS = {
 };
 
 type Ruta = keyof typeof RUTAS;
-type Opciones = { datos?: unknown; token?: string; cookie?: string };
+type Opciones = { datos?: unknown; token?: string; cookie?: string; encabezados?: Record<string, string> };
 
 /** Llama a la función de la ruta (GET o POST) como lo hace Next.js, sin levantar el servidor. */
-async function pedir(metodo: 'GET' | 'POST', ruta: Ruta, { datos, token, cookie }: Opciones = {}) {
+async function pedir(metodo: 'GET' | 'POST', ruta: Ruta, { datos, token, cookie, encabezados = {} }: Opciones = {}) {
   const funcion = (RUTAS[ruta] as Record<string, (request: Request) => Promise<Response>>)[metodo];
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...encabezados };
   if (datos !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   if (cookie) headers.Cookie = cookie;
@@ -37,8 +38,13 @@ async function pedir(metodo: 'GET' | 'POST', ruta: Ruta, { datos, token, cookie 
 
 const USUARIO = { username: 'ana', email: 'ana@ejemplo.com', password: 'una-clave-larga-123' };
 
+const NOMBRES = ['ana', 'beto', ...Array.from({ length: 10 }, (_, numero) => `ana${numero}`)];
+
 beforeEach(async () => {
-  await prisma.usuario.deleteMany({ where: { username: 'ana' } });
+  // Los límites de intentos se cuentan en la memoria: cada test empieza de cero, sin proxy.
+  reiniciarTodos();
+  delete process.env.NUM_PROXIES;
+  await prisma.usuario.deleteMany({ where: { username: { in: NOMBRES } } });
 });
 
 async function registrar() {
@@ -48,6 +54,10 @@ async function registrar() {
 }
 
 const ingresar = (password = USUARIO.password) => pedir('POST', '/api/token/', { datos: { username: 'ana', password } });
+const intentar = (encabezados: Record<string, string> = {}, password = 'otra', username = 'ana') =>
+  pedir('POST', '/api/token/', { datos: { username, password }, encabezados });
+const registrarDesde = (encabezados: Record<string, string>, username: string) =>
+  pedir('POST', '/api/registro/', { datos: { ...USUARIO, username }, encabezados });
 
 test('registro', async () => {
   const usuario = await registrar();
@@ -111,4 +121,57 @@ test('salir borra la cookie', async () => {
   const res = await pedir('POST', '/api/salir/');
   assert.equal(res.status, 204);
   assert.match(res.cookie, /^sesion=; .*Max-Age=0/);
+});
+
+test('ingresar tiene un límite de intentos por IP', async () => {
+  await registrar();
+  // Entrar bien no cuenta: muchas personas desde la misma red (un aula) no se bloquean.
+  for (let i = 0; i < 6; i++) assert.equal((await intentar({}, USUARIO.password)).status, 200);
+  for (let i = 0; i < 5; i++) assert.equal((await intentar()).status, 401);
+  const res = await intentar();
+  assert.equal(res.status, 429);
+  assert.match(res.datos.detail, /Demasiados intentos/);
+  // Bloqueado, ni con la contraseña correcta; inventar X-Forwarded-For o X-Real-IP no sirve.
+  assert.equal((await intentar({}, USUARIO.password)).status, 429);
+  assert.equal((await intentar({ 'X-Forwarded-For': '1.2.3.4' })).status, 429);
+  assert.equal((await intentar({ 'X-Real-IP': '1.2.3.4' })).status, 429);
+});
+
+test('detrás de Railway, ingresar cuenta por X-Real-IP', async () => {
+  process.env.NUM_PROXIES = '1';
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await intentar({ 'X-Forwarded-For': `5.5.5.${i}`, 'X-Real-IP': '200.1.1.1' })).status, 401);
+  }
+  assert.equal((await intentar({ 'X-Forwarded-For': '5.5.5.99', 'X-Real-IP': '200.1.1.1' })).status, 429);
+  // Otra IP real cuenta aparte.
+  assert.equal((await intentar({ 'X-Real-IP': '200.1.1.2' })).status, 401);
+});
+
+test('ingresar tiene un límite de intentos por cuenta', async () => {
+  await registrar();
+  process.env.NUM_PROXIES = '1';
+  // Cada intento desde otra IP: el límite por IP no alcanza, el de la cuenta sí.
+  for (let i = 0; i < 20; i++) assert.equal((await intentar({ 'X-Real-IP': `200.1.2.${i}` })).status, 401);
+  assert.equal((await intentar({ 'X-Real-IP': '200.1.3.1' }, USUARIO.password, 'ANA')).status, 429);
+  // Otra cuenta, desde una IP nueva, sí puede.
+  await registrarDesde({ 'X-Real-IP': '200.1.3.9' }, 'beto');
+  assert.equal((await intentar({ 'X-Real-IP': '200.1.3.2' }, USUARIO.password, 'beto')).status, 200);
+});
+
+test('el registro tiene un límite por IP', async () => {
+  process.env.NUM_PROXIES = '1';
+  for (let i = 0; i < 10; i++) {
+    const res = await registrarDesde({ 'X-Real-IP': '200.1.1.1', 'X-Forwarded-For': `5.5.5.${i}` }, `ana${i}`);
+    assert.equal(res.status, 201, JSON.stringify(res.datos));
+  }
+  const falsa = await registrarDesde({ 'X-Real-IP': '200.1.1.1', 'X-Forwarded-For': '9.9.9.9' }, 'beto');
+  assert.equal(falsa.status, 429);
+  assert.match(falsa.datos.detail, /demasiadas cuentas/);
+  // Otra IP real sí puede.
+  assert.equal((await registrarDesde({ 'X-Real-IP': '200.1.1.2' }, 'beto')).status, 201);
+});
+
+test('sin proxy, X-Real-IP no cuenta: todos los pedidos van juntos', async () => {
+  for (let i = 0; i < 10; i++) await registrarDesde({ 'X-Real-IP': `200.1.1.${i}` }, `ana${i}`);
+  assert.equal((await registrarDesde({ 'X-Real-IP': '200.1.1.99' }, 'beto')).status, 429);
 });

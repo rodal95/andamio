@@ -5,6 +5,27 @@ Todos los cambios importantes de andamio. El proyecto usa
 
 ## [Sin publicar]
 
+### Seguridad (2026-12-08)
+- Login con límite de intentos en todas las APIs generadas (Django, FastAPI, Express y Next.js
+  full stack): 5 intentos fallidos por minuto desde una IP y 20 por hora a una misma cuenta.
+  Pasado el tope, `POST /api/token/` responde 429 con un mensaje en español y `Retry-After`,
+  también con la contraseña correcta. Entrar bien no cuenta (un aula detrás de una misma IP no
+  se bloquea). En Django, `LoginView` con `LoginPorIP` y `LoginPorCuenta` (`cuentas/limites.py`,
+  configurables en `DEFAULT_THROTTLE_RATES`); en los demás, `limites.py` / `limites.ts` sin
+  dependencias nuevas.
+- FastAPI, Express y Next.js full stack: el registro tiene límite por IP (10 cuentas por hora),
+  como ya tenía Django.
+- IP real: con `NUM_PROXIES=1` (Railway) sale de `X-Real-IP` validada; si falta o no es una IP,
+  de la conexión. Django ya no cae en `X-Forwarded-For` (Railway lo reenvía como lo manda el
+  cliente). `NUM_PROXIES` se agrega al `.env.example` de FastAPI, Express y Next.js full stack
+  con `nuevo login`. Los contadores viven en la memoria del proceso: con varias réplicas hace
+  falta un almacén compartido (documentado en cada `limites`).
+- Django (API y con plantillas): con `DEBUG=False`, `SECURE_PROXY_SSL_HEADER`, redirección a https
+  (`SECURE_SSL_REDIRECT=False` en el `.env` para probar sin https), HSTS de un año sin
+  subdominios y cookies de sesión y CSRF `Secure`: `check --deploy` ya no avisa W004, W008, W012
+  ni W016. El Next.js que reenvía a la API le pasa `X-Forwarded-Proto: https`, así la red
+  privada de Railway no cae en la redirección.
+
 ### Agregado
 - Ingeniería de Software: `docs/ingenieria/requerimientos.md` (RF01 a RF28, RNF01 a RNF17, trazabilidad y
   brechas B1 a B10) y `docs/ingenieria/estudio.md` (factibilidad, riesgos, plan de pruebas y métricas); decisiones D6

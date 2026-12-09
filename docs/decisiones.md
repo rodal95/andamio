@@ -2,6 +2,20 @@
 
 La más nueva arriba. Cada una: qué se decidió, por qué y qué se descartó.
 
+<a id="d13"></a>
+
+## D13 — Límites de intentos en memoria, contando solo los fallidos; Django publicado va por https (2026-12-08)
+
+El login de las APIs generadas (Django, FastAPI, Express y Next.js full stack) cuenta los intentos **fallidos**: 5 por
+minuto por IP y 20 por hora por cuenta; el registro, 10 por hora por IP (todos los pedidos). Contar solo los fallidos evita
+que un aula entera detrás de la misma IP pública se bloquee al entrar. Los contadores viven en la memoria del proceso (en
+Django, en su caché): alcanzan para una réplica; con varias, hace falta un almacén compartido y se documenta así. La IP sigue
+D4; sin `X-Real-IP` válida, la de la conexión (Next.js no la expone: sin proxy, todos los pedidos cuentan juntos).
+Django con `DEBUG=False` activa `SECURE_PROXY_SSL_HEADER`, la redirección a https, HSTS sin subdominios y cookies `Secure`;
+el Next.js que reenvía a la API le pasa `X-Forwarded-Proto: https` para que la red privada de Railway no caiga en la
+redirección. **Descartado:** slowapi y express-rate-limit (una dependencia más para lo que resuelven 60 líneas sin
+dependencias, y no distinguen intentos fallidos sin configuración extra); el fallback de DRF a `X-Forwarded-For`.
+
 <a id="d6"></a>
 
 ## D6 — CI con matriz reducida en los PR y el job lento fuera de los PR (2026-12-08, PR #12)

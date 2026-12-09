@@ -25,6 +25,14 @@
 
 - Nada en código. La rama `docs/ficha` (PR #11) espera revisión y merge.
 
+## Hecho (2026-12-08, rama fix/plantillas-seguridad)
+
+- Login con límite de intentos fallidos (5/min por IP y 20/h por cuenta) en Django, FastAPI, Express y Next.js full stack.
+- Registro con límite por IP (10/h) también en FastAPI, Express y Next.js full stack.
+- IP real: `X-Real-IP` validada con `NUM_PROXIES=1`; si falta, la de la conexión. Django ya no cae en `X-Forwarded-For`.
+- Django (API y con plantillas) con `DEBUG=False`: https, HSTS y cookies `Secure`; `check --deploy` sin W004/W008/W012/W016.
+- Tests: `tests/integracion/test_seguridad_generada.py` (contra el servidor en marcha; Express con `--lento`).
+
 ## Pruebas
 
 - `pytest` (rápidas, 2026-12-08): **946 pasan, 177 salteadas** (las que necesitan Node, otro sistema operativo o
@@ -44,9 +52,9 @@ público sin consultar. Detalle de las brechas en [ingenieria/requerimientos.md]
 |---|---|---|
 | Probar en Railway que el límite de registros toma la IP real cuando el Next.js con login le pide a la API por la dirección pública (hoy se recomienda la red privada) | yo (IA), con un proyecto generado desplegado | — |
 | Publicar la próxima versión (v1.7.0) con lo de «Sin publicar» | vos (decidís cuándo) | — |
-| Revisar y mergear el PR #11 (ficha del sistema) | vos | — |
-| Límite de intentos en `/api/token/` de todas las APIs generadas (B3) y de registro en FastAPI, Express y Next.js full stack (B4) | yo (IA), si lo aprobás | — |
-| Ajustes HTTPS de producción en la plantilla Django (`check --deploy`: HSTS, SSL redirect, cookies seguras) (B8) | yo (IA), si lo aprobás | — |
+| Límite de intentos en el login de `django-web` (usa el `LoginView` de Django, sin límite) | yo (IA) | — |
+| Probar en Railway con una API generada: 429 al sexto intento fallido con `X-Forwarded-For` falsos, y que la redirección a https no rompe el health check ni el puente de Next.js | yo (IA) | — |
+| Publicar la próxima versión (v1.7.0) con lo de «Sin publicar» | vos | — |
 | Decidir si los proyectos generados llevan borrado lógico, auditoría e ids públicos (B5, B6, B7) | vos | — |
 | Botón Claro / Oscuro / Sistema en el sitio (B1) | yo (IA) | — |
 | Auditar las plantillas de JavaScript con `npm audit` (B9) | yo (IA) | — |
