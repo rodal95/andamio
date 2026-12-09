@@ -11,7 +11,7 @@ try {
 process.env.SECRET_KEY ||= 'clave-solo-para-los-tests';
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'file:./test.db'; // antes de cargar la conexión (como en tests/api)
 const { prisma } = await import('../lib/db.js');
-const { reiniciarTodos } = await import('../lib/limites.js');
+const { numProxies, reiniciarTodos } = await import('../lib/limites.js');
 const RUTAS = {
   '/api/registro/': await import('../app/api/registro/route.js'),
   '/api/token/': await import('../app/api/token/route.js'),
@@ -47,7 +47,7 @@ const NOMBRES = ['ana', 'beto', ...Array.from({ length: 10 }, (_, numero) => `an
 beforeEach(async () => {
   // Los límites de intentos se cuentan en la memoria: cada test empieza de cero, sin proxy.
   reiniciarTodos();
-  delete process.env.NUM_PROXIES;
+  process.env.NUM_PROXIES = '0'; // aunque se corran en Railway
   await prisma.usuario.deleteMany({ where: { username: { in: NOMBRES } } });
 });
 
@@ -183,4 +183,11 @@ test('el registro tiene un límite por IP', async () => {
 test('sin proxy, X-Real-IP no cuenta: todos los pedidos van juntos', async () => {
   for (let i = 0; i < 10; i++) await registrarDesde({ 'X-Real-IP': `200.1.1.${i}` }, `ana${i}`);
   assert.equal((await registrarDesde({ 'X-Real-IP': '200.1.1.99' }, 'beto')).status, 429);
+});
+
+test('NUM_PROXIES por defecto: 1 en Railway, 0 en otro lado, y manda la variable', () => {
+  assert.equal(numProxies({}), 0);
+  assert.equal(numProxies({ RAILWAY_ENVIRONMENT_NAME: 'production' }), 1);
+  assert.equal(numProxies({ RAILWAY_ENVIRONMENT_NAME: 'production', NUM_PROXIES: '0' }), 0);
+  assert.equal(numProxies({ NUM_PROXIES: '1' }), 1);
 });

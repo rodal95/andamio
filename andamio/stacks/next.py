@@ -412,7 +412,7 @@ def _pasos_login(sol: Solicitud) -> list[str]:
     pasos = [
         "# La API con el login (Django, FastAPI o Express, en su carpeta): python -m andamio nuevo login",
         "# Su dirección va en el .env de esta app: API_URL=http://localhost:8000/api",
-        "# En Railway: NUM_PROXIES=1 en la API y API_URL por la red privada (http://<api>.railway.internal:<puerto>/api),",
+        "# En Railway: API_URL por la red privada (http://<api>.railway.internal:<puerto>/api; NUM_PROXIES ya vale 1 en la API),",
         "# así el límite de registros cuenta la IP de cada persona (X-Real-IP) y no la del servidor.",
         "npm run dev",
         "http://localhost:3000/ingresar",
@@ -694,7 +694,7 @@ def _pasos_login_fullstack(sol: Solicitud) -> list[str]:
         "npm run dev",
         "http://localhost:3000/ingresar",
         "# Los tests del login se ejecutan con: npm test",
-        "# Límites de intentos (registro y login): en Railway, NUM_PROXIES=1 en las variables del servicio",
+        "# Límites de intentos (registro y login): en Railway la IP real sale de X-Real-IP sola (NUM_PROXIES vale 1 ahí)",
         "# Para que una página pida ingresar:",
         f"{consola.programa()} nuevo pagina Perfil --protegido",
         "# Para que un recurso pida login al crear, modificar y eliminar: nuevo recurso ... --protegido",
@@ -706,7 +706,9 @@ _ENV_PROXIES_FULLSTACK = """
 # del login, lib/limites): 0 en tu PC (Next.js no da la IP de la conexión: todos los pedidos
 # cuentan juntos); 1 en Railway (la de X-Real-IP, que el proxy pisa con la real). Con 1 sin un
 # proxy delante, cualquiera podría inventarse la IP.
-NUM_PROXIES=0"""
+# Si no la ponés, vale 1 en Railway (lo detecta por RAILWAY_ENVIRONMENT_NAME, que Railway pone
+# en todos los servicios) y 0 en cualquier otro lado: en Railway no hace falta cargarla.
+# NUM_PROXIES=0"""
 
 LOGIN_FULLSTACK = dataclasses.replace(
     LOGIN,

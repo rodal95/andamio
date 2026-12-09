@@ -304,7 +304,7 @@ def test_el_proyecto_generado_instala_migra_y_pasa_sus_tests(con_recursos, varia
         assert main(["nuevo", "recurso", "marca", "nombre", "--migrar"]) == 0
     assert list((raiz / "prisma/migrations").glob("*/migration.sql"))
     resultado = ejecutar([NPM, "test"], raiz)
-    total = (25 if variante == "js" else 20) + 12 + 6  # + el login (con los límites) + el recurso protegido (con el 401)
+    total = (25 if variante == "js" else 20) + 13 + 6  # + el login (con los límites y NUM_PROXIES) + el recurso protegido (con el 401)
     assert resultado_de_node_test(resultado.stdout) == (total, 0), resultado.stdout[-3000:]
     if variante == "ts":
         ejecutar([NPM, "run", "tipos"], raiz)

@@ -22,6 +22,19 @@ def leer_lista(nombre, defecto=""):
     return [valor.strip() for valor in os.getenv(nombre, defecto).split(",") if valor.strip()]
 
 
+def num_proxies(entorno=os.environ):
+    """Cuántos proxies hay delante de la API, para saber la IP real de quien pide (los límites).
+
+    Si NUM_PROXIES está en el .env o en las variables del servicio, manda ese valor. Si no, 1 en
+    Railway (que inyecta RAILWAY_ENVIRONMENT_NAME en todos los servicios: su proxy pisa X-Real-IP
+    con la IP real) y 0 en cualquier otro lado (la IP de la conexión).
+    """
+    valor = (entorno.get("NUM_PROXIES") or "").strip()
+    if valor:
+        return int(valor)
+    return 1 if entorno.get("RAILWAY_ENVIRONMENT_NAME") else 0
+
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Falta SECRET_KEY. Copiá el archivo .env.example con el nombre .env")
@@ -140,8 +153,9 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     # Cuántos proxies hay delante de la API (Railway, nginx, o el Next.js con login, que
     # reenvía los pedidos): sirve para saber la IP real de quien pide (límite del registro).
-    # 0 = la API recibe los pedidos directo. No lo subas si no hay proxy: se podría falsear la IP.
-    "NUM_PROXIES": int(os.getenv("NUM_PROXIES", "0")),
+    # 0 = la API recibe los pedidos directo. Sin NUM_PROXIES en el .env: 1 en Railway y 0 en tu PC
+    # (num_proxies, arriba). No lo subas si no hay proxy: se podría falsear la IP.
+    "NUM_PROXIES": num_proxies(),
 }
 
 # Documentación interactiva de la API: http://127.0.0.1:8000/api/docs/

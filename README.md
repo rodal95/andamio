@@ -80,7 +80,8 @@ La API pide login por defecto: un recurso sin `--protegido` es público y lo dic
 (`AllowAny`), y uno con `--protegido` deja leer a cualquiera, pero crear, modificar y eliminar
 piden el token (`Authorization: Bearer <token>`). Las listas vienen por páginas de a 20; el
 registro tiene un límite por IP y el login, uno de intentos fallidos por IP y por cuenta (429
-pasado el tope; en Railway, con `NUM_PROXIES=1`, la IP sale de `X-Real-IP`). Con `DEBUG=False`,
+pasado el tope; en Railway la IP sale de `X-Real-IP` sin configurar nada: `NUM_PROXIES` vale 1
+ahí y 0 en la PC). Con `DEBUG=False`,
 todo va por https (redirección, HSTS y cookies `Secure`). Del lado de React, `nuevo login` arma
 ingresar, crear una cuenta y la sesión (`useSesion()`), y `nuevo pagina Perfil --protegido`
 hace que una página pida ingresar; lo mismo en Vue, Next.js, HTML + JS y React Native (`nuevo

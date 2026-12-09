@@ -5,6 +5,7 @@ import { api, prisma, usarToken } from './api.ts';
 
 // Después de ./api (que elige la base de los tests): los límites de intentos y la app.
 const { ajustes, reiniciarTodos } = await import('../src/@@plural@@/limites.ts');
+const { numProxies } = await import('../src/config.ts');
 const { app } = await import('../src/app.ts');
 
 const USUARIO = { username: 'ana', email: 'ana@ejemplo.com', password: 'una-clave-larga-123' };
@@ -156,4 +157,11 @@ test('sin proxy, X-Real-IP no cuenta: la IP es la de la conexión', async () => 
     await postCon({ 'X-Real-IP': `200.1.1.${i}` }, '/api/registro/', { ...USUARIO, username: `ana${i}` });
   }
   assert.equal((await postCon({ 'X-Real-IP': '200.1.1.99' }, '/api/registro/', { ...USUARIO, username: 'beto' })).status, 429);
+});
+
+test('NUM_PROXIES por defecto: 1 en Railway, 0 en otro lado, y manda la variable', () => {
+  assert.equal(numProxies({}), 0);
+  assert.equal(numProxies({ RAILWAY_ENVIRONMENT_NAME: 'production' }), 1);
+  assert.equal(numProxies({ RAILWAY_ENVIRONMENT_NAME: 'production', NUM_PROXIES: '0' }), 0);
+  assert.equal(numProxies({ NUM_PROXIES: '1' }), 1);
 });
